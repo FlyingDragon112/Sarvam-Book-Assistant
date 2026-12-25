@@ -1,0 +1,362 @@
+import { useEffect, useRef, useState, type DragEvent } from 'react'
+import Brand from './Brand'
+import LibraryReader from './LibraryReader'
+import { addBook, dayKey, loadBooks, offsetDay, updateBook, type Book } from './libraryStore'
+import './Library.css'
+
+const starterSteps = [
+  { title: 'Upload your book', description: 'Drop in any PDF from your device', color: 'coral' },
+  { title: 'Read or listen', description: 'Open the PDF and pick up where you left off', color: 'yellow' },
+  { title: 'Talk about it and remember', description: 'Save page notes and listen to them later', color: 'lavender' },
+]
+
+const coverColors = ['teal', 'coral', 'yellow', 'lavender']
+const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+
+function BookCover({ book }: { book: Book }) {
+  const color = coverColors[book.id.charCodeAt(0) % coverColors.length]
+  return (
+    <span className={`library-cover library-cover-${color}`} aria-hidden="true">
+      <span className="cover-dot" />
+      <span className="cover-lines" />
+    </span>
+  )
+}
+
+function ReadingStats({ books }: { books: Book[] }) {
+  const days = new Set(books.flatMap((book) => book.readingDays))
+  const today = new Date()
+  const readToday = days.has(dayKey(today))
+  const monday = offsetDay(today, -((today.getDay() + 6) % 7))
+  const finished = books.filter((book) => book.finished).length
+  let streak = 0
+  for (let day = readToday ? today : offsetDay(today, -1); days.has(dayKey(day)); day = offsetDay(day, -1)) {
+    streak++
+  }
+
+  return (
+    <section className="library-card streak-card" aria-label="Reading activity">
+      <div className="streak-heading">
+        <span className="streak-icon" aria-hidden="true">✦</span>
+        <div>
+          <h2>{streak === 1 ? '1 day streak' : `${streak} day streak`}</h2>
+          <p>{readToday ? 'You read today!' : 'Open a book to read today'}</p>
+        </div>
+      </div>
+      <ul className="streak-days" aria-label="Reading activity this week">
+        {weekdays.map((label, index) => {
+          const read = days.has(dayKey(offsetDay(monday, index)))
+          return (
+            <li key={label} aria-label={`${label}: ${read ? 'Read' : 'No reading recorded'}`}>
+              <span className={read ? 'day-read' : ''} aria-hidden="true">{read ? '✓' : ''}</span>
+              <span aria-hidden="true">{label[0]}</span>
+            </li>
+          )
+        })}
+      </ul>
+      <p className="finished-count">{finished} {finished === 1 ? 'book' : 'books'} finished</p>
+    </section>
+  )
+}
+
+export default function Library({ owner, name }: { owner: string; name: string }) {
+  const [books, setBooks] = useState<Book[]>([])
+  const [loading, setLoading] = useState(true)
+  const [importing, setImporting] = useState(false)
+  const [dragOver, setDragOver] = useState(false)
+  const [error, setError] = useState('')
+  const [filter, setFilter] = useState<'reading' | 'finished'>('reading')
+  const [activeBookId, setActiveBookId] = useState<string | null>(null)
+  const [showProfile, setShowProfile] = useState(false)
+  const [speaking, setSpeaking] = useState(false)
+  const fileInput = useRef<HTMLInputElement>(null)
+  const uploadInProgress = useRef(false)
+  const speech = useRef<SpeechSynthesisUtterance | null>(null)
+  const activeBook = books.find(({ id }) => id === activeBookId)
+  const firstName = name.trim().split(/\s+/u)[0]
+  const recent = books.filter((book) => !book.finished && book.lastReadAt !== null)
+    .sort((a, b) => (b.lastReadAt ?? 0) - (a.lastReadAt ?? 0))[0]
+  const filteredBooks = books.filter((book) => book.finished === (filter === 'finished'))
+    .sort((a, b) => b.addedAt - a.addedAt)
+  const recap = recent ? Object.values(recent.notes).join(' ') : ''
+
+  useEffect(() => {
+    let cancelled = false
+    void loadBooks(owner).then((saved) => {
+      if (!cancelled) setBooks(saved)
+    }).catch(() => {
+      if (!cancelled) setError('Couldn’t load your saved books from this browser.')
+    }).finally(() => {
+      if (!cancelled) setLoading(false)
+    })
+    return () => { cancelled = true }
+  }, [owner])
+
+  useEffect(() => () => {
+    if (speech.current) window.speechSynthesis.cancel()
+  }, [])
+
+  async function importFiles(files: File[]) {
+    if (!files.length || uploadInProgress.current || loading) return
+    uploadInProgress.current = true
+    setImporting(true)
+    setError('')
+    const failures: string[] = []
+    try {
+      const { countPdfPages } = await import('./pdfDocument')
+      for (const file of files) {
+        if (!/\.pdf$/iu.test(file.name) && file.type !== 'application/pdf') {
+          failures.push(`“${file.name}” is not a PDF.`)
+          continue
+        }
+        let pageCount: number
+        try {
+          pageCount = await countPdfPages(file)
+        } catch {
+          failures.push(`Couldn’t open “${file.name}”. Choose a readable, unlocked PDF.`)
+          continue
+        }
+
+        const book: Book = {
+          id: crypto.randomUUID(),
+          owner,
+          title: file.name.replace(/\.pdf$/iu, '').trim() || 'Untitled book',
+          file,
+          pageCount,
+          page: 1,
+          addedAt: Date.now(),
+          lastReadAt: null,
+          finished: false,
+          readingDays: [],
+          notes: {},
+        }
+        try {
+          await addBook(book)
+          setBooks((current) => [book, ...current])
+          setFilter('reading')
+        } catch {
+          failures.push(`Couldn’t save “${file.name}” to this browser.`)
+        }
+      }
+    } catch {
+      failures.push('Couldn’t start the PDF reader. Please try again.')
+    } finally {
+      setError(failures.join(' '))
+      setImporting(false)
+      uploadInProgress.current = false
+    }
+  }
+
+  function dropFiles(event: DragEvent) {
+    event.preventDefault()
+    setDragOver(false)
+    void importFiles(Array.from(event.dataTransfer.files))
+  }
+
+  async function changeBook(id: string, update: (book: Book) => Book) {
+    setError('')
+    try {
+      const updated = await updateBook(id, update)
+      setBooks((current) => current.map((book) => book.id === id ? { ...updated, file: book.file } : book))
+    } catch {
+      setError('Couldn’t save your reading activity. Please try again.')
+    }
+  }
+
+  function recordPage(id: string, page: number) {
+    return changeBook(id, (book) => {
+      const now = new Date()
+      const today = dayKey(now)
+      return {
+        ...book,
+        page,
+        lastReadAt: now.getTime(),
+        readingDays: book.readingDays.includes(today) ? book.readingDays : [...book.readingDays, today],
+      }
+    })
+  }
+
+  function stopRecap() {
+    if (!speech.current) return
+    speech.current = null
+    window.speechSynthesis.cancel()
+    setSpeaking(false)
+  }
+
+  function toggleRecap() {
+    if (speaking) {
+      stopRecap()
+      return
+    }
+
+    const utterance = new SpeechSynthesisUtterance(recap)
+    utterance.onend = () => {
+      if (speech.current !== utterance) return
+      speech.current = null
+      setSpeaking(false)
+    }
+    utterance.onerror = () => {
+      if (speech.current !== utterance) return
+      speech.current = null
+      setSpeaking(false)
+      setError('Couldn’t play the recap. Check that your browser has a speech voice available.')
+    }
+    speech.current = utterance
+    setError('')
+    setSpeaking(true)
+    window.speechSynthesis.speak(utterance)
+  }
+
+  function openBook(id: string) {
+    stopRecap()
+    setError('')
+    setActiveBookId(id)
+  }
+
+  function showSection(profile: boolean) {
+    stopRecap()
+    setError('')
+    setActiveBookId(null)
+    setShowProfile(profile)
+  }
+
+  const uploadButton = (
+    <button className="auth-button primary-button library-upload" type="button"
+      disabled={importing || loading} onClick={() => fileInput.current?.click()}>
+      <span aria-hidden="true">↑</span> {importing ? 'Adding PDFs…' : 'Upload PDF'}
+    </button>
+  )
+
+  return (
+    <div className="library-shell">
+      <header className="library-header">
+        <div className="library-header-inner library-container">
+          <Brand />
+          <nav aria-label="Main navigation">
+            <button type="button" aria-current={showProfile ? undefined : 'page'} onClick={() => showSection(false)}>Library</button>
+            <button type="button" aria-current={showProfile ? 'page' : undefined} onClick={() => showSection(true)}>Profile</button>
+          </nav>
+          <button className="library-avatar" type="button" aria-label="Open profile" onClick={() => showSection(true)}>
+            {Array.from(firstName)[0]?.toLocaleUpperCase() ?? 'P'}
+          </button>
+        </div>
+      </header>
+
+      <main className="library-container library-content">
+        <input ref={fileInput} type="file" accept=".pdf,application/pdf" multiple hidden onChange={(event) => {
+          void importFiles(Array.from(event.currentTarget.files ?? []))
+          event.currentTarget.value = ''
+        }} />
+        {error && <p className="feedback feedback-error" role="alert">{error}</p>}
+
+        {activeBook ? (
+          <LibraryReader key={activeBook.id} book={activeBook} onBack={() => setActiveBookId(null)}
+            onRead={(page) => recordPage(activeBook.id, page)}
+            onSaveNote={(page, text) => changeBook(activeBook.id, (book) => {
+              const notes = { ...book.notes }
+              if (text) notes[page] = text
+              else delete notes[page]
+              return { ...book, notes }
+            })}
+            onFinish={() => changeBook(activeBook.id, (book) => ({ ...book, finished: true }))}
+          />
+        ) : showProfile ? (
+          <section className="library-card library-profile">
+            <h1>{name || 'Your profile'}</h1>
+            <p>{books.length} {books.length === 1 ? 'book' : 'books'} in your library</p>
+          </section>
+        ) : loading ? (
+          <p role="status">Loading your library…</p>
+        ) : books.length === 0 ? (
+          <section className="library-empty" aria-labelledby="empty-library-title">
+            <h1 id="empty-library-title">{firstName ? `Welcome, ${firstName}!` : 'Welcome!'} Let’s add your first book.</h1>
+            <div className={`library-card library-drop${dragOver ? ' library-drop-active' : ''}`}
+              onDragOver={(event) => { event.preventDefault(); setDragOver(true) }}
+              onDragLeave={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragOver(false)
+              }}
+              onDrop={dropFiles}>
+              <div className="library-illustration"><span aria-hidden="true">▧</span>Illustration</div>
+              <h2>Drag and drop a PDF here</h2>
+              {uploadButton}
+              <p>PDF files only</p>
+            </div>
+            <section className="library-guide" aria-labelledby="library-guide-title">
+              <h2 id="library-guide-title">What happens next</h2>
+              <ol>
+                {starterSteps.map(({ title, description, color }, index) => (
+                  <li className="library-card" key={title}>
+                    <span className={`library-guide-number library-cover-${color}`} aria-hidden="true">{index + 1}</span>
+                    <div><h3>{title}</h3><p>{description}</p></div>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          </section>
+        ) : (
+          <>
+            <div className="library-welcome">
+              <h1>{firstName ? `Welcome back, ${firstName}` : 'Welcome back'}</h1>
+              {uploadButton}
+            </div>
+            <div className="library-dashboard" aria-label="Your reading overview">
+              {recent && (
+                <section className="library-card continue-card" aria-label="Continue reading">
+                  <BookCover book={recent} />
+                  <div className="continue-details">
+                    <div className="continue-meta">
+                      <p>Continue reading</p>
+                      <span>Page {recent.page} of {recent.pageCount}</span>
+                    </div>
+                    <h2>{recent.title}</h2>
+                    <progress value={recent.page} max={recent.pageCount} aria-label="Reading progress" />
+                    {recap && 'speechSynthesis' in window && (
+                      <div className="recap-strip">
+                        <p>{recap}</p>
+                        <button className="library-outline" type="button" onClick={toggleRecap}>
+                          {speaking ? 'Stop recap' : 'Listen to recap'}
+                        </button>
+                      </div>
+                    )}
+                    <button className="auth-button primary-button" type="button" onClick={() => openBook(recent.id)}>Resume →</button>
+                  </div>
+                </section>
+              )}
+              <ReadingStats books={books} />
+            </div>
+            <section className="library-books" aria-labelledby="books-title">
+              <div className="books-heading">
+                <h2 id="books-title">My books <span className="books-count">{books.length}</span></h2>
+                <div className="library-filters" role="group" aria-label="Filter my books">
+                  <button type="button" aria-pressed={filter === 'reading'} onClick={() => setFilter('reading')}>Reading</button>
+                  <button type="button" aria-pressed={filter === 'finished'} onClick={() => setFilter('finished')}>Finished</button>
+                </div>
+              </div>
+              {filteredBooks.length ? (
+                <ul className="books-grid">
+                  {filteredBooks.map((book) => {
+                    const notes = Object.keys(book.notes).length
+                    return (
+                      <li key={book.id}>
+                        <button className="library-card book-card" type="button" onClick={() => openBook(book.id)}>
+                          <BookCover book={book} />
+                          <h3>{book.title}</h3>
+                          <span className="book-card-meta">
+                            <span>{book.lastReadAt === null ? 'Ready to read' : `p. ${book.page}`}</span>
+                            <span>{notes} {notes === 1 ? 'note' : 'notes'}</span>
+                          </span>
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              ) : (
+                <p className="library-card books-empty">{filter === 'finished' ? 'Finished books will appear here.' : 'Add another PDF to start reading.'}</p>
+              )}
+            </section>
+          </>
+        )}
+      </main>
+    </div>
+  )
+}
