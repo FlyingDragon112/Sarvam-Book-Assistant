@@ -197,6 +197,27 @@ python -m unittest discover -s backend/tests -p "test_*.py"
 
 Auth tests mock Supabase and do not create accounts or send emails.
 
+## Onboarding state
+
+Successful login now includes `onboarding_required`. React should show onboarding
+when it is `true`, and the library when it is `false`. An existing account with
+unfinished onboarding still returns `true`. Signup without a verified session
+returns `null`; verify the email and log in before deciding which screen to show.
+
+`GET /auth/me` retrieves the current user, saved onboarding details, and the same
+flag. `POST /onboarding` saves the details and marks onboarding complete:
+
+```json
+{"name": "Reader", "objective": "Read more regularly", "reading_frequency": "daily"}
+```
+
+Both routes require `Authorization: Bearer <access_token>`. In `/docs`, use the
+Authorize button with the access token returned by login. The server delegates
+token validation to Supabase and never accepts a user ID to choose whose profile
+to update. Onboarding data is saved in Supabase Auth user metadata; no SQL tables
+or migrations are needed. This flag controls navigation only, not authorization
+or roles, since users can edit their own metadata.
+
 ## Python tests
 
 From the repository root with the Python environment active:

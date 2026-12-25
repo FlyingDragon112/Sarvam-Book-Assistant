@@ -33,6 +33,81 @@ class AuthResponse(BaseModel):
     message: str
     user: AuthUser | None = None
     session: AuthSession | None = None
+    onboarding_required: bool | None = None
+
+
+class OnboardingRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    objective: str = Field(min_length=1, max_length=2000)
+    reading_frequency: str = Field(min_length=1, max_length=100)
+
+    model_config = {"str_strip_whitespace": True, "extra": "forbid"}
+
+
+class ProfileResponse(BaseModel):
+    user: AuthUser
+    onboarding_required: bool
+    name: str | None = None
+    objective: str | None = None
+    reading_frequency: str | None = None
+
+
+def _needs_onboarding(user: dict) -> bool:
+    metadata = user.get("user_metadata") or {}
+    return metadata.get("onboarding_completed") is not True
+
+
+def _profile(user: dict) -> ProfileResponse:
+    try:
+        metadata = user.get("user_metadata") or {}
+        return ProfileResponse(
+            user=AuthUser.model_validate(user),
+            onboarding_required=_needs_onboarding(user),
+            name=metadata.get("name"),
+            objective=metadata.get("objective"),
+            reading_frequency=metadata.get("reading_frequency"),
+        )
+    except (ValueError, AttributeError):
+        raise HTTPException(502, "Invalid user profile from authentication service.") from None
+
+
+def _user_request(method: str, token: str, metadata: dict | None = None) -> dict:
+    """Supabase validates the bearer token; never trust a client-provided user ID."""
+    url = os.environ.get("SUPABASE_URL", "").rstrip("/")
+    key = os.environ.get("SUPABASE_PUBLISHABLE_KEY") or os.environ.get("SUPABASE_ANON_KEY")
+    if not url.startswith("https://") or not key:
+        raise HTTPException(503, "Supabase authentication is not configured.")
+    kwargs = {"json": {"data": metadata}} if metadata is not None else {}
+    try:
+        response = requests.request(
+            method, f"{url}/auth/v1/user",
+            headers={"apikey": key, "Authorization": f"Bearer {token}"},
+            timeout=(5, 20), **kwargs,
+        )
+    except requests.RequestException:
+        raise HTTPException(503, "Authentication service is temporarily unavailable.") from None
+    if response.status_code in {401, 403}:
+        raise HTTPException(401, "Invalid or expired access token.", headers={"WWW-Authenticate": "Bearer"})
+    if response.status_code == 429:
+        raise HTTPException(429, "Too many requests. Please try again later.")
+    if not response.ok:
+        raise HTTPException(502, "Unable to read or update the user profile.")
+    try:
+        data = response.json()
+    except ValueError:
+        raise HTTPException(502, "Invalid user from authentication service.") from None
+    if not isinstance(data, dict):
+        raise HTTPException(502, "Invalid user from authentication service.")
+    return data
+
+
+def get_profile(token: str) -> ProfileResponse:
+    return _profile(_user_request("GET", token))
+
+
+def complete_onboarding(token: str, details: OnboardingRequest) -> ProfileResponse:
+    metadata = {**details.model_dump(), "onboarding_completed": True}
+    return _profile(_user_request("PUT", token, metadata))
 
 
 def _auth_request(path: str, credentials: LoginRequest) -> dict:
@@ -96,7 +171,8 @@ def signup(credentials: SignupRequest) -> AuthResponse:
         user = AuthUser.model_validate(data["user"])
     except (KeyError, ValueError):
         raise HTTPException(502, "Invalid user from authentication service.") from None
-    return AuthResponse(message="Account created.", user=user, session=session)
+    return AuthResponse(message="Account created.", user=user, session=session,
+                        onboarding_required=_needs_onboarding(data["user"]))
 
 
 def login(credentials: LoginRequest) -> AuthResponse:
@@ -108,7 +184,8 @@ def login(credentials: LoginRequest) -> AuthResponse:
         user = AuthUser.model_validate(data["user"])
     except (KeyError, ValueError):
         raise HTTPException(502, "Invalid user from authentication service.") from None
-    return AuthResponse(message="Logged in.", user=user, session=session)
+    return AuthResponse(message="Logged in.", user=user, session=session,
+                        onboarding_required=_needs_onboarding(data["user"]))
 
 
 def get_server_info() -> dict[str, str]:

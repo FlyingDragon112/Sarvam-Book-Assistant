@@ -8,16 +8,24 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from fastapi import FastAPI, Response
+from fastapi import Depends, FastAPI, HTTPException, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from backend import api_functions
 
 load_dotenv(Path(__file__).with_name(".env"), override=False)
 
 app = FastAPI(title="Reading Book Companion API", version="0.1.0")
+bearer = HTTPBearer(auto_error=False)
+
+
+def access_token(credentials: HTTPAuthorizationCredentials | None = Depends(bearer)) -> str:
+    if credentials is None:
+        raise HTTPException(401, "An access token is required.", headers={"WWW-Authenticate": "Bearer"})
+    return credentials.credentials
 
 
 @app.exception_handler(RequestValidationError)
@@ -63,6 +71,19 @@ def signup(credentials: api_functions.SignupRequest, response: Response):
 def login(credentials: api_functions.LoginRequest, response: Response):
     response.headers["Cache-Control"] = "no-store"
     return api_functions.login(credentials)
+
+
+@app.get("/auth/me", response_model=api_functions.ProfileResponse, tags=["Authentication"])
+def profile(response: Response, token: str = Depends(access_token)):
+    response.headers["Cache-Control"] = "no-store"
+    return api_functions.get_profile(token)
+
+
+@app.post("/onboarding", response_model=api_functions.ProfileResponse, tags=["Onboarding"])
+def complete_onboarding(details: api_functions.OnboardingRequest, response: Response,
+                        token: str = Depends(access_token)):
+    response.headers["Cache-Control"] = "no-store"
+    return api_functions.complete_onboarding(token, details)
 
 
 if __name__ == "__main__":
