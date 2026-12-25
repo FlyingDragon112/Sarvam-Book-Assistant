@@ -3,6 +3,169 @@
   flex-direction: column;
 }
 
+/* All onboarding questions share the same layout and scale. */
+.onboarding-intro {
+  max-width: 1200px;
+  justify-content: center;
+  padding: 40px 48px;
+}
+
+.onboarding-intro .onboarding-main {
+  display: grid;
+  width: min(100%, 960px);
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: center;
+  gap: 40px;
+  margin: auto;
+  padding: 0;
+}
+
+.onboarding-intro .illustration-placeholder {
+  height: min(62svh, 460px);
+  min-height: 300px;
+  margin: 0;
+  border: 2px dashed #8a8492;
+  border-radius: 10px;
+  font-size: 9px;
+  letter-spacing: 3px;
+}
+
+.onboarding-intro .illustration-placeholder span {
+  font-size: 24px;
+  line-height: 24px;
+}
+
+.onboarding-intro .onboarding-form {
+  gap: 18px;
+}
+
+.onboarding-intro .onboarding-question h1 {
+  font-size: clamp(23px, 2.7vw, 33px);
+  line-height: 1.2;
+  letter-spacing: -1px;
+  text-wrap: initial;
+}
+
+.onboarding-intro .onboarding-name {
+  padding: 12px 18px;
+  border-radius: 10px;
+  font: 400 17px/1.4 Inter, system-ui, sans-serif;
+  box-shadow: 2px 3px var(--ink);
+}
+
+.onboarding-intro .onboarding-acknowledgment {
+  min-height: 0;
+}
+
+.onboarding-intro .onboarding-acknowledgment p {
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: 9px;
+  font-size: 11px;
+  line-height: 18px;
+}
+
+.onboarding-intro .onboarding-actions {
+  margin-top: 8px;
+}
+
+.onboarding-intro .onboarding-continue {
+  min-height: 44px;
+  padding-inline: 24px;
+  font-size: 14px;
+}
+
+.onboarding-intro .onboarding-continue:disabled {
+  opacity: 1;
+}
+
+.onboarding-intro .language-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.onboarding-intro .language-pill {
+  min-height: 54px;
+  padding: 6px 8px;
+}
+
+.onboarding-intro .language-pill span:first-child {
+  font-size: 14px;
+  line-height: 18px;
+}
+
+.onboarding-intro .language-pill span:last-child {
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.onboarding-intro .onboarding-question > p {
+  font-size: 14px;
+}
+
+.onboarding-intro .goal-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.onboarding-intro .goal-option {
+  min-height: 74px;
+  padding: 12px;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.onboarding-intro .goal-option .option-icon {
+  flex-basis: 30px;
+  height: 30px;
+}
+
+.onboarding-intro .frequency-options {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.onboarding-intro .frequency-option {
+  min-height: 74px;
+  padding: 12px;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.onboarding-intro .frequency-option .option-icon {
+  flex-basis: 30px;
+  height: 30px;
+}
+
+@media (max-width: 640px) {
+  .onboarding-intro { padding: 24px; }
+  .onboarding-intro .onboarding-main {
+    grid-template-columns: 1fr;
+    gap: 28px;
+    padding-block: 0;
+  }
+  .onboarding-intro .illustration-placeholder {
+    min-height: 180px;
+    height: 28svh;
+  }
+  .onboarding-intro .onboarding-question h1 {
+    font-size: 24px;
+    letter-spacing: -0.5px;
+  }
+  .onboarding-intro .language-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 400px) {
+  .onboarding-intro .goal-grid,
+  .onboarding-intro .frequency-options {
+    grid-template-columns: 1fr;
+  }
+}
+
 .onboarding-step,
 .illustration-placeholder {
   color: var(--muted);

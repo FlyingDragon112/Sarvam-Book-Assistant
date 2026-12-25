@@ -3,7 +3,7 @@
 }
 
 .library-container {
-  width: min(100%, 1200px);
+  width: min(100%, 1140px);
   margin-inline: auto;
   padding-inline: 32px;
 }
@@ -17,7 +17,7 @@
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
   gap: 12px;
-  padding-block: 16px;
+  padding-block: 12px;
 }
 
 .library-header nav,
@@ -65,7 +65,8 @@
 }
 
 .library-content {
-  padding-block: 28px 48px;
+  padding-block: 24px 32px;
+  gap: 20px;
 }
 
 .library-card {
@@ -77,12 +78,12 @@
 }
 
 .library-shell h1 {
-  font: 700 clamp(27px, 4vw, 32px)/1.19 var(--display-font);
+  font: 700 clamp(25px, 3.2vw, 30px)/1.19 var(--display-font);
   overflow-wrap: anywhere;
 }
 
 .library-shell h2 {
-  font: 700 24px/30px var(--display-font);
+  font: 700 22px/28px var(--display-font);
   overflow-wrap: anywhere;
 }
 
@@ -94,12 +95,12 @@
 
 .library-empty {
   justify-items: center;
-  gap: 36px;
-  padding-top: clamp(12px, 6vh, 64px);
+  gap: 26px;
+  padding-top: clamp(10px, 2.5vh, 26px);
 }
 
 .library-empty h1 {
-  font-size: clamp(30px, 4vw, 44px);
+  font-size: clamp(28px, 3.2vw, 36px);
   text-align: center;
   text-wrap: balance;
 }
@@ -107,9 +108,9 @@
 .library-drop {
   display: grid;
   justify-items: center;
-  gap: 16px;
-  width: min(100%, 672px);
-  padding: 30px;
+  gap: 12px;
+  width: min(100%, 620px);
+  padding: 24px;
   text-align: center;
 }
 
@@ -126,8 +127,8 @@
 }
 
 .library-drop .library-upload {
-  min-height: 50px;
-  padding-inline: 32px;
+  min-height: 46px;
+  padding-inline: 28px;
 }
 
 .library-drop p,
@@ -141,9 +142,9 @@
   display: grid;
   place-content: center;
   gap: 4px;
-  width: 160px;
+  width: 140px;
   max-width: 100%;
-  min-height: 128px;
+  min-height: 100px;
   border: 2px solid var(--ink);
   border-radius: 14px;
   background: var(--sand);
@@ -167,7 +168,7 @@
 }
 
 .library-guide h2 {
-  margin-bottom: 16px;
+  margin-bottom: 12px;
   text-align: center;
 }
 
@@ -182,14 +183,14 @@
 
 .library-guide ol {
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
+  gap: 12px;
 }
 
 .library-guide li {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
-  padding: 14px;
+  gap: 10px;
+  padding: 12px;
 }
 
 .library-guide li p,
@@ -224,14 +225,14 @@
 .library-dashboard {
   display: grid;
   grid-template-columns: minmax(0, 1.85fr) minmax(250px, 1fr);
-  gap: 18px;
+  gap: 14px;
 }
 
 .continue-card {
   display: grid;
-  grid-template-columns: minmax(84px, 144px) minmax(0, 1fr);
-  gap: 20px;
-  padding: 22px;
+  grid-template-columns: minmax(80px, 124px) minmax(0, 1fr);
+  gap: 18px;
+  padding: 18px;
 }
 
 .library-cover {
@@ -240,7 +241,7 @@
   flex-direction: column;
   justify-content: space-between;
   align-items: flex-start;
-  min-height: 110px;
+  min-height: 98px;
   padding: 12px;
   border: 2px solid var(--ink);
   border-radius: 8px;
@@ -338,8 +339,8 @@
 .library-profile {
   display: grid;
   align-content: start;
-  gap: 16px;
-  padding: 22px;
+  gap: 14px;
+  padding: 18px;
 }
 
 .streak-heading {
@@ -408,8 +409,8 @@
 }
 
 .books-grid {
-  grid-template-columns: repeat(auto-fill, minmax(164px, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  gap: 12px;
 }
 
 .books-grid li {
@@ -422,7 +423,7 @@
   grid-template-rows: auto 1fr auto;
   gap: 8px;
   width: 100%;
-  padding: 12px;
+  padding: 10px;
   text-align: left;
 }
 

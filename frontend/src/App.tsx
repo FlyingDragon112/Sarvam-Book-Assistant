@@ -4,12 +4,10 @@ import Library from './Library'
 import Onboarding, { type OnboardingAnswers } from './Onboarding'
 import './App.css'
 
-type Mode = 'login' | 'signup'
 type Feedback = { text: string; error?: boolean }
 type Account = { userId: string; accessToken: string; needsOnboarding: boolean }
 
-const apiOrigin = (import.meta.env.VITE_API_URL ||
-  (import.meta.env.DEV ? 'http://127.0.0.1:8000' : '')).replace(/\/+$/, '')
+const apiOrigin = (import.meta.env.VITE_API_URL || '/api').replace(/\/+$/, '')
 
 const features = [
   { title: 'Listen', description: 'Turn pages into audio', color: 'coral', icon: 'headphones' },
@@ -27,33 +25,11 @@ function FeatureIcon({ icon }: { icon: (typeof features)[number]['icon'] }) {
   )
 }
 
-function GoogleIcon() {
-  return (
-    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 48 48">
-      <path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5h6.6c3.9-3.6 6.1-8.8 6.1-14.9Z" />
-      <path fill="#34A853" d="M24 44c5.5 0 10.2-1.8 13.5-4.6l-6.6-5c-1.8 1.2-4.2 1.9-6.9 1.9-5.3 0-9.8-3.6-11.4-8.4H5.8v5.2A20 20 0 0 0 24 44Z" />
-      <path fill="#FBBC05" d="M12.6 27.9a12.4 12.4 0 0 1 0-7.8v-5.2H5.8a20 20 0 0 0 0 18.2l6.8-5.2Z" />
-      <path fill="#EA4335" d="M24 11.7c3 0 5.7 1 7.8 3l5.9-5.8A19.2 19.2 0 0 0 24 4 20 20 0 0 0 5.8 14.9l6.8 5.2c1.6-4.8 6.1-8.4 11.4-8.4Z" />
-    </svg>
-  )
-}
-
 function AuthPage({ onAuthenticated }: { onAuthenticated: (account: Account) => void }) {
-  const [mode, setMode] = useState<Mode>('login')
   const [password, setPassword] = useState('')
   const [passwordVisible, setPasswordVisible] = useState(false)
   const [pending, setPending] = useState(false)
   const [feedback, setFeedback] = useState<Feedback | null>(null)
-  const isSignup = mode === 'signup'
-  const action = isSignup ? 'Sign up' : 'Log in'
-
-  function changeMode(nextMode: Mode) {
-    if (mode === nextMode) return
-    setMode(nextMode)
-    setPassword('')
-    setPasswordVisible(false)
-    setFeedback(null)
-  }
 
   async function submitCredentials(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -62,7 +38,7 @@ function AuthPage({ onAuthenticated }: { onAuthenticated: (account: Account) => 
     setPending(true)
 
     try {
-      const response = await fetch(`${apiOrigin}/auth/${mode}`, {
+      const response = await fetch(`${apiOrigin}/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
@@ -96,7 +72,7 @@ function AuthPage({ onAuthenticated }: { onAuthenticated: (account: Account) => 
   }
 
   return (
-    <div className="page">
+    <div className="page auth-page">
       <header className="page-header">
         <Brand />
         <p className="powered-by">Powered by Sarvam AI</p>
@@ -111,12 +87,9 @@ function AuthPage({ onAuthenticated }: { onAuthenticated: (account: Account) => 
 
         <section className="auth-card" aria-label="Account access">
           <div className="book-sticker" aria-hidden="true"><span /><span /></div>
-          <div className="mode-switch" role="group" aria-label="Choose log in or sign up">
-            <button type="button" aria-pressed={!isSignup} disabled={pending} onClick={() => changeMode('login')}>Log in</button>
-            <button type="button" aria-pressed={isSignup} disabled={pending} onClick={() => changeMode('signup')}>Sign up</button>
-          </div>
+          <p>Log in or create your account</p>
 
-          <form className="auth-form" aria-label={action} onSubmit={submitCredentials}>
+          <form className="auth-form" aria-label="Continue with email" onSubmit={submitCredentials}>
             <div className="field">
               <label htmlFor="email">Email</label>
               <input id="email" name="email" type="email" autoComplete="email" placeholder="you@example.com" required disabled={pending} />
@@ -128,9 +101,9 @@ function AuthPage({ onAuthenticated }: { onAuthenticated: (account: Account) => 
                   id="password"
                   name="password"
                   type={passwordVisible ? 'text' : 'password'}
-                  autoComplete={isSignup ? 'new-password' : 'current-password'}
-                  placeholder={isSignup ? 'At least 8 characters' : 'Enter your password'}
-                  minLength={isSignup ? 8 : 1}
+                  autoComplete="current-password"
+                  placeholder="Password (8+ characters for a new account)"
+                  minLength={1}
                   maxLength={1024}
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
@@ -153,20 +126,10 @@ function AuthPage({ onAuthenticated }: { onAuthenticated: (account: Account) => 
               </div>
             </div>
             <button className="auth-button primary-button" type="submit" disabled={pending}>
-              {pending ? (isSignup ? 'Signing up…' : 'Logging in…') : action}
+              {pending ? 'Continuing…' : 'Continue'}
             </button>
           </form>
 
-          <div className="divider" aria-hidden="true">or</div>
-          <button
-            className="auth-button google-button"
-            type="button"
-            disabled={pending}
-            onClick={() => setFeedback({ text: 'Google sign-in requires setup. You can continue with email.' })}
-          >
-            <GoogleIcon />
-            Continue with Google
-          </button>
           {feedback && <p className={feedback.error ? 'feedback feedback-error' : 'feedback'} role={feedback.error ? 'alert' : 'status'}>{feedback.text}</p>}
         </section>
 

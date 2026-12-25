@@ -43,8 +43,7 @@
   background: var(--yellow);
 }
 
-.powered-by,
-.divider {
+.powered-by {
   color: var(--muted);
   font-size: 13px;
   font-weight: 500;
@@ -238,24 +237,6 @@
   color: white;
 }
 
-.google-button {
-  background: white;
-}
-
-.divider {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-
-.divider::before,
-.divider::after {
-  flex: 1;
-  height: 2px;
-  background: var(--sand);
-  content: '';
-}
-
 .feedback {
   padding: 8px 10px;
   border-radius: 8px;
@@ -341,4 +322,76 @@
     grid-template-columns: 1fr;
     margin-top: 40px;
   }
+}
+
+/* Compact account page; shared library/onboarding controls keep their sizing. */
+.auth-page {
+  max-width: 1120px;
+  padding: 18px 32px 24px;
+}
+
+.auth-page .main-content {
+  padding-top: clamp(16px, 3.5svh, 34px);
+}
+
+.auth-page .hero h1 {
+  max-width: 780px;
+  font-size: clamp(28px, 3.2vw, 38px);
+}
+
+.auth-page .hero-description {
+  max-width: 620px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.auth-page .auth-card {
+  width: min(100%, 400px);
+  margin-top: 36px;
+  padding: 22px 24px;
+  gap: 16px;
+}
+
+.auth-page .auth-card > p {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.auth-page .auth-form {
+  gap: 16px;
+}
+
+.auth-page .feature-list {
+  max-width: 800px;
+  margin-top: 36px;
+  gap: 16px;
+}
+
+.auth-page .feature-card {
+  padding: 12px 14px;
+}
+
+.auth-page .feature-card p {
+  font-size: 13px;
+  line-height: 18px;
+}
+
+@media (max-height: 700px) and (min-width: 641px) {
+  .auth-page .main-content { padding-top: 10px; }
+  .auth-page .hero { gap: 5px; }
+  .auth-page .hero h1 { font-size: 30px; }
+  .auth-page .auth-card { margin-top: 28px; padding-block: 18px; }
+  .auth-page .feature-list { margin-top: 26px; }
+}
+
+@media (max-width: 640px) {
+  .auth-page { padding: 16px 20px 24px; }
+  .auth-page .main-content { padding-top: 24px; }
+  .auth-page .hero h1 { font-size: 28px; }
+  .auth-page .powered-by { font-size: 11px; }
+  .auth-page .feature-list { margin-top: 28px; gap: 12px; }
+  .auth-page .feature-card { padding: 10px 14px; }
+  .auth-page .feature-heading h2 { font-size: 14px; line-height: 18px; }
+  .auth-page .feature-icon { flex-basis: 26px; height: 26px; }
+  .auth-page .feature-card p { max-width: none; }
 }

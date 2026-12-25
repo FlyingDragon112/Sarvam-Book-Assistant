@@ -61,7 +61,7 @@ def health() -> dict[str, str]:
     return api_functions.get_health()
 
 
-@app.post("/auth/signup", response_model=api_functions.AuthResponse, status_code=201, tags=["Authentication"])
+@app.post("/auth/signup", response_model=api_functions.AuthResponse, status_code=201, tags=["Authentication"], deprecated=True)
 def signup(credentials: api_functions.SignupRequest, response: Response):
     response.headers["Cache-Control"] = "no-store"
     return api_functions.signup(credentials)
@@ -70,7 +70,7 @@ def signup(credentials: api_functions.SignupRequest, response: Response):
 @app.post("/auth/login", response_model=api_functions.AuthResponse, tags=["Authentication"])
 def login(credentials: api_functions.LoginRequest, response: Response):
     response.headers["Cache-Control"] = "no-store"
-    return api_functions.login(credentials)
+    return api_functions.authenticate(credentials)
 
 
 @app.get("/auth/me", response_model=api_functions.ProfileResponse, tags=["Authentication"])

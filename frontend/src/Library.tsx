@@ -68,10 +68,8 @@ export default function Library({ owner, name }: { owner: string; name: string }
   const [filter, setFilter] = useState<'reading' | 'finished'>('reading')
   const [activeBookId, setActiveBookId] = useState<string | null>(null)
   const [showProfile, setShowProfile] = useState(false)
-  const [speaking, setSpeaking] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const uploadInProgress = useRef(false)
-  const speech = useRef<SpeechSynthesisUtterance | null>(null)
   const activeBook = books.find(({ id }) => id === activeBookId)
   const firstName = name.trim().split(/\s+/u)[0]
   const recent = books.filter((book) => !book.finished && book.lastReadAt !== null)
@@ -85,16 +83,12 @@ export default function Library({ owner, name }: { owner: string; name: string }
     void loadBooks(owner).then((saved) => {
       if (!cancelled) setBooks(saved)
     }).catch(() => {
-      if (!cancelled) setError('Couldn’t load your saved books from this browser.')
+      if (!cancelled) setError('Couldn’t load your books for this session.')
     }).finally(() => {
       if (!cancelled) setLoading(false)
     })
     return () => { cancelled = true }
   }, [owner])
-
-  useEffect(() => () => {
-    if (speech.current) window.speechSynthesis.cancel()
-  }, [])
 
   async function importFiles(files: File[]) {
     if (!files.length || uploadInProgress.current || loading) return
@@ -135,7 +129,7 @@ export default function Library({ owner, name }: { owner: string; name: string }
           setBooks((current) => [book, ...current])
           setFilter('reading')
         } catch {
-          failures.push(`Couldn’t save “${file.name}” to this browser.`)
+          failures.push(`Couldn’t add “${file.name}” to this session.`)
         }
       }
     } catch {
@@ -176,45 +170,16 @@ export default function Library({ owner, name }: { owner: string; name: string }
     })
   }
 
-  function stopRecap() {
-    if (!speech.current) return
-    speech.current = null
-    window.speechSynthesis.cancel()
-    setSpeaking(false)
-  }
-
   function toggleRecap() {
-    if (speaking) {
-      stopRecap()
-      return
-    }
-
-    const utterance = new SpeechSynthesisUtterance(recap)
-    utterance.onend = () => {
-      if (speech.current !== utterance) return
-      speech.current = null
-      setSpeaking(false)
-    }
-    utterance.onerror = () => {
-      if (speech.current !== utterance) return
-      speech.current = null
-      setSpeaking(false)
-      setError('Couldn’t play the recap. Check that your browser has a speech voice available.')
-    }
-    speech.current = utterance
-    setError('')
-    setSpeaking(true)
-    window.speechSynthesis.speak(utterance)
+    setError('Recap audio is not available yet.')
   }
 
   function openBook(id: string) {
-    stopRecap()
     setError('')
     setActiveBookId(id)
   }
 
   function showSection(profile: boolean) {
-    stopRecap()
     setError('')
     setActiveBookId(null)
     setShowProfile(profile)
@@ -310,11 +275,11 @@ export default function Library({ owner, name }: { owner: string; name: string }
                     </div>
                     <h2>{recent.title}</h2>
                     <progress value={recent.page} max={recent.pageCount} aria-label="Reading progress" />
-                    {recap && 'speechSynthesis' in window && (
+                    {recap && (
                       <div className="recap-strip">
                         <p>{recap}</p>
                         <button className="library-outline" type="button" onClick={toggleRecap}>
-                          {speaking ? 'Stop recap' : 'Listen to recap'}
+                          Listen to recap
                         </button>
                       </div>
                     )}

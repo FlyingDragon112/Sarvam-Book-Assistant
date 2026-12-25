@@ -12,62 +12,25 @@ export type Book = {
   notes: Record<number, string>
 }
 
-let database: Promise<IDBDatabase> | undefined
-
-function openLibrary() {
-  database ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open('pageling-library', 1)
-    request.onupgradeneeded = () => {
-      const books = request.result.createObjectStore('books', { keyPath: 'id' })
-      books.createIndex('owner', 'owner')
-    }
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error)
-  }).catch((error: unknown) => {
-    database = undefined
-    throw error
-  })
-  return database
-}
+// Temporary session state until the backend library APIs are connected.
+// Nothing is persisted to browser storage; a page refresh clears this map.
+const books = new Map<string, Book>()
 
 export async function loadBooks(owner: string): Promise<Book[]> {
-  const db = await openLibrary()
-  return new Promise((resolve, reject) => {
-    const request = db.transaction('books').objectStore('books').index('owner').getAll(owner)
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error)
-  })
+  return structuredClone([...books.values()].filter((book) => book.owner === owner))
 }
 
 export async function addBook(book: Book): Promise<void> {
-  const db = await openLibrary()
-  return new Promise((resolve, reject) => {
-    const transaction = db.transaction('books', 'readwrite')
-    transaction.objectStore('books').add(book)
-    transaction.oncomplete = () => resolve()
-    transaction.onabort = () => reject(transaction.error)
-  })
+  if (books.has(book.id)) throw new Error('This book already exists.')
+  books.set(book.id, structuredClone(book))
 }
 
 export async function updateBook(id: string, update: (book: Book) => Book): Promise<Book> {
-  const db = await openLibrary()
-  return new Promise((resolve, reject) => {
-    const transaction = db.transaction('books', 'readwrite')
-    const store = transaction.objectStore('books')
-    const request = store.get(id)
-    let updated: Book
-    request.onsuccess = () => {
-      const book: Book | undefined = request.result
-      if (!book) {
-        transaction.abort()
-        return
-      }
-      updated = update(book)
-      if (updated !== book) store.put(updated)
-    }
-    transaction.oncomplete = () => resolve(updated)
-    transaction.onabort = () => reject(transaction.error ?? new Error('This book could not be found.'))
-  })
+  const book = books.get(id)
+  if (!book) throw new Error('This book could not be found.')
+  const updated = update(structuredClone(book))
+  books.set(id, structuredClone(updated))
+  return updated
 }
 
 export function offsetDay(date: Date, offset: number) {

@@ -85,7 +85,7 @@ export default function Onboarding({ onComplete }: { onComplete: (answers: Onboa
   }
 
   return (
-    <div className="page onboarding-page">
+    <div className="page onboarding-page onboarding-intro">
       <header>
         <div className="page-header">
           <Brand />
@@ -156,7 +156,13 @@ export default function Onboarding({ onComplete }: { onComplete: (answers: Onboa
           )}
 
           <div className="onboarding-acknowledgment" role="status">
-            {answered && <p><span aria-hidden="true">✦</span> {question.feedback}</p>}
+            {(step === 0 || answered) && <p>
+              {step === 0 ? (
+                <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+                  <path d="M4 4h16v12H9l-5 4V4Z" />
+                </svg>
+              ) : <span aria-hidden="true">✦</span>} {question.feedback}
+            </p>}
           </div>
           {error && <p className="feedback feedback-error" role="alert">{error}</p>}
 

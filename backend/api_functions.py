@@ -141,6 +141,8 @@ def _auth_request(path: str, credentials: LoginRequest) -> dict:
             raise HTTPException(403, "Verify your email before logging in.")
         if code == "invalid_credentials":
             raise HTTPException(401, "Invalid email or password.")
+        if code in {"user_already_exists", "email_exists"}:
+            raise HTTPException(401, "Invalid email or password.")
         if code in {"bad_jwt", "no_authorization", "unexpected_audience"} or response.status_code == 401:
             raise HTTPException(503, "Authentication service configuration error.")
         if path.startswith("token"):
@@ -186,6 +188,23 @@ def login(credentials: LoginRequest) -> AuthResponse:
         raise HTTPException(502, "Invalid user from authentication service.") from None
     return AuthResponse(message="Logged in.", user=user, session=session,
                         onboarding_required=_needs_onboarding(data["user"]))
+
+
+def authenticate(credentials: LoginRequest) -> AuthResponse:
+    """Sign in first; create an account only when sign-in rejects credentials.
+
+    Supabase enforces email uniqueness. An existing account with the wrong
+    password cannot be recreated or have its password changed by this flow.
+    Other failures (confirmation, rate limits, outages) never trigger signup.
+    """
+    try:
+        return login(credentials)
+    except HTTPException as exc:
+        if exc.status_code != 401:
+            raise
+    if len(credentials.password.get_secret_value()) < 8:
+        raise HTTPException(401, "Invalid email or password. New accounts require at least 8 characters.")
+    return signup(SignupRequest(email=credentials.email, password=credentials.password))
 
 
 def get_server_info() -> dict[str, str]:
