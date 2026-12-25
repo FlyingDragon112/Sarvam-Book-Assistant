@@ -115,16 +115,94 @@ The HTML file contains all cached pages and can be refreshed after each call.
 Images are currently omitted. Sarvam processing uploads the requested pages and
 uses API credits.
 
-The frontend and Python function are currently separate. There is no backend
-HTTP server yet, and the frontend does not report page changes automatically.
-The example above calls the function directly to demonstrate that behavior.
+## FastAPI server
+
+From the repository root with the Python environment activated:
+
+```bash
+python -m backend.app
+```
+
+The server listens on port 8000 by default. Open `http://localhost:8000/docs`
+for interactive API documentation or `http://localhost:8000/health` for a health
+check. `backend/app.py` defines the server and routes; `backend/api_functions.py`
+contains their logic. PDF endpoints are not connected yet.
+The PDF example above still calls the Python function directly.
+
+For development with automatic reload, use:
+
+```bash
+python -m uvicorn backend.app:app --reload
+```
+
+On Render, use `pip install -r requirements.txt` as the build command and
+`python -m backend.app` as the start command, with the repository root as the
+working directory. The server reads Render's `PORT` automatically. Set
+`FRONTEND_ORIGINS` to your frontend's full URL (comma-separated for multiple
+origins). Localhost ports 5173 are allowed by default. CORS permits frontend
+requests; it is not authentication.
+
+## Supabase signup and login
+
+Enable Email under Authentication in your Supabase project. Set the Site URL
+and allowed redirect URLs to your frontend URL in Supabase's URL Configuration.
+Email confirmation follows your project's setting; keep it enabled to require
+verification before login. For public signup, configure a production SMTP sender
+in Supabase: its built-in mail service is restricted and intended for testing.
+
+Set these variables in the backend terminal before starting the server, or in
+Render's environment settings:
+
+```powershell
+$env:SUPABASE_URL = "https://your-project.supabase.co"
+$env:SUPABASE_PUBLISHABLE_KEY = "your-publishable-key"
+```
+
+On macOS/Linux, use `export SUPABASE_URL="..."` and
+`export SUPABASE_PUBLISHABLE_KEY="..."`. A legacy anon key can instead be set as
+`SUPABASE_ANON_KEY`. No secret/service-role key is required. Alternatively, copy
+`backend/.env.example` to `backend/.env` and fill in your values. The FastAPI
+server automatically loads `backend/.env` at startup, regardless of the working
+directory. Existing environment variables (including Render settings) take
+priority. Restart the server after editing the file. `backend/.env` is ignored
+by Git. The root `.env/` directory remains the Python virtual environment.
+Frontend `VITE_` variables do not configure Python.
+
+Both endpoints accept JSON with `email` and `password`:
+
+```json
+{"email": "reader@example.com", "password": "your-password"}
+```
+
+- `POST /auth/signup`: minimum 8-character password (Supabase may enforce a
+  stronger policy). Returns 201. With confirmation enabled, returns a generic
+  inbox-check message and no session; it does not guarantee a new account was
+  created, since Supabase can hide existing-account information.
+- `POST /auth/login`: returns the user and session, including access/refresh
+  tokens. Invalid credentials return 401; unconfirmed email returns 403.
+- Invalid input returns 422 without echoing the password. Rate limiting returns
+  429. Missing configuration or unavailable upstream auth returns 503.
+
+Try these routes at `/docs`. Password handling is delegated to Supabase and
+passwords are not stored locally. These endpoints return tokens in JSON; wiring
+frontend session management, token refresh/logout, and protected routes is still
+separate work.
+
+For the full test suite, install test dependencies and run:
+
+```bash
+python -m pip install -r requirements-dev.txt
+python -m unittest discover -s backend/tests -p "test_*.py"
+```
+
+Auth tests mock Supabase and do not create accounts or send emails.
 
 ## Python tests
 
 From the repository root with the Python environment active:
 
 ```bash
-python -m unittest backend.test_pdf_to_html
+python -m unittest backend.tests.test_pdf_to_html
 ```
 
 These tests mock Sarvam requests and do not require an API key or credits.
