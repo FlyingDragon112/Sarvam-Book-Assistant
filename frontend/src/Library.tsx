@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react'
 import Brand from './Brand'
-import LibraryReader from './LibraryReader'
-import { addBook, dayKey, loadBooks, offsetDay, updateBook, type Book } from './libraryStore'
+import DemoReader from './DemoReader'
+import PdfReader from './PdfReader'
+import { apiRequest, type CloudBook } from './apiClient'
+import { cloudBookToBook, dayKey, loadBooks, offsetDay, updateBook, type Book } from './libraryStore'
 import './Library.css'
 
 const starterSteps = [
@@ -59,17 +61,17 @@ function ReadingStats({ books }: { books: Book[] }) {
   )
 }
 
-export default function Library({ owner, name }: { owner: string; name: string }) {
+export default function Library({ owner, name, accessToken, onSignOut }: { owner: string; name: string; accessToken?: string; onSignOut?: () => Promise<void> }) {
   const [books, setBooks] = useState<Book[]>([])
   const [loading, setLoading] = useState(true)
-  const [importing, setImporting] = useState(false)
+  const [uploading, setUploading] = useState(false)
   const [dragOver, setDragOver] = useState(false)
   const [error, setError] = useState('')
   const [filter, setFilter] = useState<'reading' | 'finished'>('reading')
   const [activeBookId, setActiveBookId] = useState<string | null>(null)
   const [showProfile, setShowProfile] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
-  const uploadInProgress = useRef(false)
+  const uploadBusy = useRef(false)
   const activeBook = books.find(({ id }) => id === activeBookId)
   const firstName = name.trim().split(/\s+/u)[0]
   const recent = books.filter((book) => !book.finished && book.lastReadAt !== null)
@@ -80,65 +82,49 @@ export default function Library({ owner, name }: { owner: string; name: string }
 
   useEffect(() => {
     let cancelled = false
-    void loadBooks(owner).then((saved) => {
+    async function fetchLibrary() {
+      if (!accessToken) return loadBooks(owner)
+      const rows: CloudBook[] = []
+      while (true) {
+        const batch = await apiRequest<CloudBook[]>(`/books?limit=100&offset=${rows.length}`, accessToken)
+        rows.push(...batch)
+        if (batch.length < 100) return rows.map((row) => cloudBookToBook(row, owner))
+      }
+    }
+    void fetchLibrary().then((saved) => {
       if (!cancelled) setBooks(saved)
-    }).catch(() => {
-      if (!cancelled) setError('Couldn’t load your books for this session.')
+    }).catch((cause) => {
+      if (!cancelled) setError(cause instanceof Error ? cause.message : 'Couldn’t load your library.')
     }).finally(() => {
       if (!cancelled) setLoading(false)
     })
     return () => { cancelled = true }
-  }, [owner])
+  }, [owner, accessToken])
 
   async function importFiles(files: File[]) {
-    if (!files.length || uploadInProgress.current || loading) return
-    uploadInProgress.current = true
-    setImporting(true)
+    if (!files.length || loading || uploadBusy.current) return
+    if (!accessToken) { setError('Sign in to upload and save a PDF.'); return }
+    uploadBusy.current = true
+    setUploading(true)
     setError('')
+    let firstUploaded: string | undefined
     const failures: string[] = []
-    try {
-      const { countPdfPages } = await import('./pdfDocument')
-      for (const file of files) {
-        if (!/\.pdf$/iu.test(file.name) && file.type !== 'application/pdf') {
-          failures.push(`“${file.name}” is not a PDF.`)
-          continue
-        }
-        let pageCount: number
-        try {
-          pageCount = await countPdfPages(file)
-        } catch {
-          failures.push(`Couldn’t open “${file.name}”. Choose a readable, unlocked PDF.`)
-          continue
-        }
-
-        const book: Book = {
-          id: crypto.randomUUID(),
-          owner,
-          title: file.name.replace(/\.pdf$/iu, '').trim() || 'Untitled book',
-          file,
-          pageCount,
-          page: 1,
-          addedAt: Date.now(),
-          lastReadAt: null,
-          finished: false,
-          readingDays: [],
-          notes: {},
-        }
-        try {
-          await addBook(book)
-          setBooks((current) => [book, ...current])
-          setFilter('reading')
-        } catch {
-          failures.push(`Couldn’t add “${file.name}” to this session.`)
-        }
-      }
-    } catch {
-      failures.push('Couldn’t start the PDF reader. Please try again.')
-    } finally {
-      setError(failures.join(' '))
-      setImporting(false)
-      uploadInProgress.current = false
+    for (const file of files) {
+      if (!file.name.toLowerCase().endsWith('.pdf')) { failures.push(`${file.name} is not a PDF.`); continue }
+      if (file.size > 25 * 1024 * 1024) { failures.push(`${file.name} exceeds the 25 MiB upload limit.`); continue }
+      try {
+        const body = new FormData()
+        body.append('file', file)
+        const row = await apiRequest<CloudBook>('/books/upload', accessToken, { method: 'POST', body })
+        const book = cloudBookToBook(row, owner)
+        setBooks((current) => [book, ...current])
+        firstUploaded ??= book.id
+      } catch (cause) { failures.push(cause instanceof Error ? cause.message : `Could not upload ${file.name}.`) }
     }
+    uploadBusy.current = false
+    setUploading(false)
+    setError(failures.join(' '))
+    if (firstUploaded) { setFilter('reading'); setActiveBookId(firstUploaded) }
   }
 
   function dropFiles(event: DragEvent) {
@@ -175,6 +161,10 @@ export default function Library({ owner, name }: { owner: string; name: string }
   }
 
   function openBook(id: string) {
+    if (!books.find((book) => book.id === id)?.isDemo && !accessToken) {
+      setError('Sign in to open your saved books.')
+      return
+    }
     setError('')
     setActiveBookId(id)
   }
@@ -187,10 +177,29 @@ export default function Library({ owner, name }: { owner: string; name: string }
 
   const uploadButton = (
     <button className="auth-button primary-button library-upload" type="button"
-      disabled={importing || loading} onClick={() => fileInput.current?.click()}>
-      <span aria-hidden="true">↑</span> {importing ? 'Adding PDFs…' : 'Upload PDF'}
+      disabled={loading || uploading} onClick={() => fileInput.current?.click()}>
+      <span aria-hidden="true">↑</span> {uploading ? 'Uploading PDF…' : 'Upload PDF'}
     </button>
   )
+
+  if (activeBook?.isDemo) {
+    return <DemoReader key={activeBook.id} book={activeBook}
+      onBack={() => setActiveBookId(null)}
+      onRead={(page) => recordPage(activeBook.id, page)}
+      onTextSizeChange={(size) => { void changeBook(activeBook.id, (book) => ({ ...book, textSize: size })) }}
+      onSaveNote={(page, text) => changeBook(activeBook.id, (book) => {
+        const notes = { ...book.notes }
+        if (text) notes[page] = text
+        else delete notes[page]
+        return { ...book, notes }
+      })} />
+  }
+
+  if (activeBook && accessToken) {
+    return <PdfReader key={activeBook.id} book={activeBook} token={accessToken}
+      onBack={() => setActiveBookId(null)} onBookChanged={(saved) => setBooks((current) => current.map((item) =>
+        item.id === saved.id ? { ...saved, notes: item.notes } : item))} />
+  }
 
   return (
     <div className="library-shell">
@@ -214,21 +223,12 @@ export default function Library({ owner, name }: { owner: string; name: string }
         }} />
         {error && <p className="feedback feedback-error" role="alert">{error}</p>}
 
-        {activeBook ? (
-          <LibraryReader key={activeBook.id} book={activeBook} onBack={() => setActiveBookId(null)}
-            onRead={(page) => recordPage(activeBook.id, page)}
-            onSaveNote={(page, text) => changeBook(activeBook.id, (book) => {
-              const notes = { ...book.notes }
-              if (text) notes[page] = text
-              else delete notes[page]
-              return { ...book, notes }
-            })}
-            onFinish={() => changeBook(activeBook.id, (book) => ({ ...book, finished: true }))}
-          />
-        ) : showProfile ? (
+        {showProfile ? (
           <section className="library-card library-profile">
             <h1>{name || 'Your profile'}</h1>
             <p>{books.length} {books.length === 1 ? 'book' : 'books'} in your library</p>
+            {onSignOut && <button className="library-outline" onClick={() => void onSignOut().catch((cause) =>
+              setError(cause instanceof Error ? cause.message : 'Could not sign out.'))}>Sign out</button>}
           </section>
         ) : loading ? (
           <p role="status">Loading your library…</p>
@@ -306,9 +306,10 @@ export default function Library({ owner, name }: { owner: string; name: string }
                         <button className="library-card book-card" type="button" onClick={() => openBook(book.id)}>
                           <BookCover book={book} />
                           <h3>{book.title}</h3>
+                          {book.isDemo && <span className="book-card-meta">Demo · 3 sample pages</span>}
                           <span className="book-card-meta">
                             <span>{book.lastReadAt === null ? 'Ready to read' : `p. ${book.page}`}</span>
-                            <span>{notes} {notes === 1 ? 'note' : 'notes'}</span>
+                            <span>{book.isDemo ? `${notes} ${notes === 1 ? 'note' : 'notes'}` : 'Saved to library'}</span>
                           </span>
                         </button>
                       </li>

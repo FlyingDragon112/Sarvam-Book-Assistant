@@ -12,6 +12,11 @@ class UnifiedAuthTests(unittest.TestCase):
         env = patch.dict("os.environ", {"SUPABASE_URL": "https://example.supabase.co", "SUPABASE_PUBLISHABLE_KEY": "test"})
         env.start()
         self.addCleanup(env.stop)
+        profiles = patch("backend.api_functions._ensure_profile", side_effect=lambda token, user: {
+            "onboarding_completed": user.get("user_metadata", {}).get("onboarding_completed") is True,
+        })
+        profiles.start()
+        self.addCleanup(profiles.stop)
 
     def response(self, data, status=200):
         return Mock(ok=status < 400, status_code=status, json=Mock(return_value=data))

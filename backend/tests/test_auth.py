@@ -14,6 +14,9 @@ class AuthTests(unittest.TestCase):
         self.env = patch.dict(os.environ, {"SUPABASE_URL": "https://example.supabase.co", "SUPABASE_PUBLISHABLE_KEY": "test-key"})
         self.env.start()
         self.addCleanup(self.env.stop)
+        profiles = patch("backend.api_functions._ensure_profile", return_value={"onboarding_completed": False})
+        profiles.start()
+        self.addCleanup(profiles.stop)
 
     def remote(self, payload, status=200):
         return Mock(ok=status < 400, status_code=status, json=Mock(return_value=payload))

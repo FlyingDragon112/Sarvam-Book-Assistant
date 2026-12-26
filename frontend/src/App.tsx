@@ -2,12 +2,11 @@ import { useEffect, useState, type FormEvent } from 'react'
 import Brand from './Brand'
 import Library from './Library'
 import Onboarding, { type OnboardingAnswers } from './Onboarding'
+import { acceptAuthSession, apiOrigin, apiRequest, ApiError, completeSessionOnboarding, logoutAuthSession, refreshAuthSession, subscribeAuthSession, type AuthResult } from './apiClient'
 import './App.css'
 
 type Feedback = { text: string; error?: boolean }
-type Account = { userId: string; accessToken: string; needsOnboarding: boolean }
-
-const apiOrigin = (import.meta.env.VITE_API_URL || '/api').replace(/\/+$/, '')
+type Account = { userId: string; accessToken: string; needsOnboarding: boolean; expiresAt: number }
 
 const features = [
   { title: 'Listen', description: 'Turn pages into audio', color: 'coral', icon: 'headphones' },
@@ -25,7 +24,7 @@ function FeatureIcon({ icon }: { icon: (typeof features)[number]['icon'] }) {
   )
 }
 
-function AuthPage({ onAuthenticated }: { onAuthenticated: (account: Account) => void }) {
+function AuthPage({ onAuthenticated }: { onAuthenticated: (result: AuthResult) => void }) {
   const [password, setPassword] = useState('')
   const [passwordVisible, setPasswordVisible] = useState(false)
   const [pending, setPending] = useState(false)
@@ -40,6 +39,7 @@ function AuthPage({ onAuthenticated }: { onAuthenticated: (account: Account) => 
     try {
       const response = await fetch(`${apiOrigin}/auth/login`, {
         method: 'POST',
+        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
       })
@@ -49,11 +49,7 @@ function AuthPage({ onAuthenticated }: { onAuthenticated: (account: Account) => 
         setPassword('')
         setPasswordVisible(false)
         if (typeof result.session?.access_token === 'string' && typeof result.user?.id === 'string') {
-          onAuthenticated({
-            userId: result.user.id,
-            accessToken: result.session.access_token,
-            needsOnboarding: result.onboarding_required !== false,
-          })
+          onAuthenticated(result as AuthResult)
         } else {
           setFeedback({ text: result.message })
         }
@@ -150,21 +146,57 @@ function AuthPage({ onAuthenticated }: { onAuthenticated: (account: Account) => 
 }
 
 function App() {
+  const preview = import.meta.env.DEV ? new URLSearchParams(window.location.search).get('preview') : null
+  const isPreview = preview === 'onboarding' || preview === 'library'
   const [account, setAccount] = useState<Account | null>(null)
+  const [restoring, setRestoring] = useState(!isPreview)
+  const [restoreError, setRestoreError] = useState('')
+  const [restoreAttempt, setRestoreAttempt] = useState(0)
   const [onboardingComplete, setOnboardingComplete] = useState(false)
   const [name, setName] = useState('')
-  const preview = import.meta.env.DEV ? new URLSearchParams(window.location.search).get('preview') : null
   const isOnboardingPreview = preview === 'onboarding'
+
+  useEffect(() => {
+    if (isPreview) return
+    let cancelled = false
+    const unsubscribe = subscribeAuthSession((result) => {
+      if (cancelled) return
+      setAccount(result ? { userId: result.user.id, accessToken: result.session.access_token,
+        needsOnboarding: result.onboarding_required !== false,
+        expiresAt: result.session.expires_at ?? Math.floor(Date.now() / 1000) + 3600 } : null)
+      setOnboardingComplete(false)
+      setRestoring(false)
+      setRestoreError('')
+      if (!result) setName('')
+    })
+    void refreshAuthSession().catch((cause) => {
+      if (cancelled) return
+      setRestoring(false)
+      if (!(cause instanceof ApiError && cause.status === 401)) {
+        setRestoreError('Could not restore your session. Check your connection and retry.')
+      }
+    })
+    return () => { cancelled = true; unsubscribe() }
+  }, [isPreview, restoreAttempt])
+
+  useEffect(() => {
+    if (!account) return
+    let cancelled = false
+    let timer: ReturnType<typeof setTimeout>
+    async function refresh() {
+      try { await refreshAuthSession() }
+      catch (cause) {
+        if (!cancelled && !(cause instanceof ApiError && cause.status === 401)) timer = setTimeout(refresh, 30000)
+      }
+    }
+    timer = setTimeout(refresh, Math.max(1000, account.expiresAt * 1000 - Date.now() - 60000))
+    return () => { cancelled = true; clearTimeout(timer) }
+  }, [account])
 
   useEffect(() => {
     if (!account || account.needsOnboarding) return
     const controller = new AbortController()
-    void fetch(`${apiOrigin}/auth/me`, {
-      headers: { Authorization: `Bearer ${account.accessToken}` },
-      signal: controller.signal,
-    }).then(async (response) => {
-      if (!response.ok) return
-      const profile = await response.json()
+    void apiRequest<{ name: string | null }>('/auth/me', account.accessToken, { signal: controller.signal }).then((profile) => {
       if (!controller.signal.aborted && typeof profile?.name === 'string') setName(profile.name)
     }).catch(() => {})
     return () => controller.abort()
@@ -178,25 +210,18 @@ function App() {
     }
     if (!account) return
 
-    const response = await fetch(`${apiOrigin}/onboarding`, {
+    const result = await apiRequest<{ onboarding_required: boolean }>('/onboarding', account.accessToken, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${account.accessToken}`,
       },
       body: JSON.stringify({
         name: answers.name,
         objective: answers.goals.join(', '),
         reading_frequency: answers.frequency,
       }),
-    }).catch(() => {
-      throw new Error('Couldn’t reach the server. Please try again.')
     })
-    const result = await response.json().catch(() => null)
-    if (!response.ok || result?.onboarding_required !== false) {
-      if (response.status === 401) throw new Error('Your session has expired. Sign in again to save your answers.')
-      throw new Error(typeof result?.detail === 'string' ? result.detail : 'Couldn’t save your answers. Please try again.')
-    }
+    if (result?.onboarding_required !== false) throw new Error('Could not complete onboarding. Please try again.')
 
     // The onboarding API currently has no field for language preferences.
     try {
@@ -205,16 +230,25 @@ function App() {
       // Browser storage may be disabled. The server has already saved the profile.
     }
     setName(answers.name)
-    setOnboardingComplete(true)
+    completeSessionOnboarding()
   }
+
+  if (restoring || restoreError) return <main className="session-loading">
+    <Brand />
+    <p role="status">{restoreError || 'Restoring your session…'}</p>
+    {restoreError && <button className="auth-button primary-button" onClick={() => {
+      setRestoreError(''); setRestoring(true); setRestoreAttempt((attempt) => attempt + 1)
+    }}>Retry</button>}
+  </main>
 
   if (onboardingComplete || account?.needsOnboarding === false || preview === 'library') {
     const owner = account ? `account:${account.userId}` : 'preview'
-    return <Library key={owner} owner={owner} name={name} />
+    return <Library key={owner} owner={owner} name={name} accessToken={account?.accessToken}
+      onSignOut={account ? logoutAuthSession : undefined} />
   }
 
   if (account || isOnboardingPreview) return <Onboarding onComplete={saveOnboarding} />
-  return <AuthPage onAuthenticated={setAccount} />
+  return <AuthPage onAuthenticated={acceptAuthSession} />
 }
 
 export default App

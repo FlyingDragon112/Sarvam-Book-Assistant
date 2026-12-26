@@ -5,6 +5,8 @@
   padding: 24px 48px 48px;
 }
 
+.session-loading{min-height:100svh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;padding:32px;text-align:center}
+
 .page-header {
   display: flex;
   align-items: center;

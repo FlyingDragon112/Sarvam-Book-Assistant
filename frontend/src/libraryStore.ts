@@ -1,3 +1,6 @@
+import { createDemoBook } from './demoBook'
+import type { CloudBook, ReadPosition } from './apiClient'
+
 export type Book = {
   id: string
   owner: string
@@ -10,6 +13,20 @@ export type Book = {
   finished: boolean
   readingDays: string[]
   notes: Record<number, string>
+  isDemo?: boolean
+  lastAnchor?: ReadPosition | null
+  textSize?: number
+}
+
+export function cloudBookToBook(book: CloudBook, owner: string): Book {
+  return {
+    id: book.id, owner, title: book.title,
+    file: new File([], 'cloud.pdf', { type: 'application/pdf' }),
+    pageCount: book.total_pdf_pages, page: book.last_source_page, lastAnchor: book.last_text_anchor,
+    textSize: book.text_size ?? book.last_text_anchor?.font_size ?? 19,
+    addedAt: Date.parse(book.created_at), lastReadAt: book.last_read_at ? Date.parse(book.last_read_at) : null,
+    finished: book.status === 'finished', readingDays: book.last_read_at ? [dayKey(new Date(book.last_read_at))] : [], notes: {},
+  }
 }
 
 // Temporary session state until the backend library APIs are connected.
@@ -17,6 +34,8 @@ export type Book = {
 const books = new Map<string, Book>()
 
 export async function loadBooks(owner: string): Promise<Book[]> {
+  const demo = createDemoBook(owner)
+  if (!books.has(demo.id)) books.set(demo.id, demo)
   return structuredClone([...books.values()].filter((book) => book.owner === owner))
 }
 

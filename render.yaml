@@ -15,7 +15,11 @@ services:
         value: 3.12.10
       - key: NODE_VERSION
         value: "24"
+      - key: COOKIE_SECURE
+        value: "true"
       - key: SUPABASE_URL
         value: https://qugejltzhpbsmtqhcteh.supabase.co
       - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: SARVAM_API_KEY
         sync: false

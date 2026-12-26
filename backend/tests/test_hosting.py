@@ -4,6 +4,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 from backend.app import app, frontend_dist
+from backend.api_functions import AuthResponse
 
 
 class HostingTests(unittest.TestCase):
@@ -11,7 +12,7 @@ class HostingTests(unittest.TestCase):
         client = TestClient(app)
         self.assertEqual(client.get("/api/health").json(), {"status": "ok"})
         self.assertEqual(client.get("/api/auth/me").status_code, 401)
-        with patch("backend.api_functions.authenticate", return_value={"message": "Logged in."}) as authenticate:
+        with patch("backend.api_functions.authenticate", return_value=AuthResponse(message="Logged in.")) as authenticate:
             response = client.post("/api/auth/login", json={"email": "reader@example.com", "password": "password"})
             self.assertEqual(response.status_code, 200)
             authenticate.assert_called_once()

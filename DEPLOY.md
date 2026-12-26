@@ -5,7 +5,7 @@ serves both the built React frontend and the API on one public URL.
 
 1. Push the repository, including render.yaml, to GitHub.
 2. In Render choose New → Blueprint and connect the repository.
-3. Enter SUPABASE_PUBLISHABLE_KEY when prompted and deploy.
+3. Enter SUPABASE_PUBLISHABLE_KEY and SARVAM_API_KEY when prompted and deploy.
 4. Open the single pageling service URL.
 5. Set that URL as the Site URL in Supabase Auth URL Configuration.
 
@@ -18,8 +18,16 @@ For local development run FastAPI and Vite separately; Vite proxies /api to
 FastAPI. Alternatively build the frontend and start Python to serve everything
 on http://localhost:8000.
 
-The library still holds books only in memory, and the Python parser's local
-cache is not durable on Render's free plan. Supabase remains an external service.
+Signed-in users' PDFs are stored in the private Supabase `books` bucket, with
+metadata in `books`, extracted pages in `loaded_pages`, and reading positions
+in the book record. Notes and highlights also persist. The bucket's owner access
+policies must already be configured. No local disk persistence is required for
+the website's PDF flow. Development preview still uses the in-memory demo book.
+
+For an existing Render service, add `SARVAM_API_KEY` manually in Environment and
+redeploy. New Blueprint `sync: false` settings are prompted only on first setup.
+If creating a Web Service manually, use `pip install -r requirements.txt` as part
+of the existing combined build command; this installs multipart upload support.
 
 If you already created the old pageling-api and pageling-web services, this
 Blueprint uses a new service named pageling. After checking the new deployment,
