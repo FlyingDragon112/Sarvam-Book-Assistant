@@ -24,10 +24,11 @@ try {
     const { readerBlocks } = await import('/src/readerPagination.ts')
     return readerBlocks.filter((block) => !block.heading).map((block) => block.text).join('')
   })
-  await page.getByRole('button', { name: 'Text size', exact: true }).click()
+  const displaySettings = page.getByRole('button', { name: 'Display settings', exact: true })
   const counts = []
   for (const [width, height, size] of [[1366, 768, 15], [1366, 768, 30], [390, 844, 30], [390, 844, 15]]) {
     await page.setViewportSize({ width, height })
+    if (await displaySettings.getAttribute('aria-expanded') !== 'true') await displaySettings.click()
     await page.getByLabel('Reading text size').fill(String(size))
     await page.waitForTimeout(200)
     while (await page.getByRole('button', { name: 'Previous page', exact: true }).last().isEnabled()) {

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type DragEvent } from 'react'
 import Brand from './Brand'
 import DemoReader from './DemoReader'
 import PdfReader from './PdfReader'
+import ProfilePage from './ProfilePage'
+import { readProfilePreferences, saveProfilePreferences, type ProfilePreferences } from './profileData'
 import { apiRequest, type CloudBook } from './apiClient'
 import { cloudBookToBook, dayKey, loadBooks, offsetDay, updateBook, type Book } from './libraryStore'
 import './Library.css'
@@ -61,7 +63,16 @@ function ReadingStats({ books }: { books: Book[] }) {
   )
 }
 
-export default function Library({ owner, name, accessToken, onSignOut }: { owner: string; name: string; accessToken?: string; onSignOut?: () => Promise<void> }) {
+type LibraryProps = {
+  owner: string
+  name: string
+  email?: string
+  accessToken?: string
+  profilePreview?: boolean
+  onSignOut?: () => Promise<void>
+}
+
+export default function Library({ owner, name, email, accessToken, profilePreview = false, onSignOut }: LibraryProps) {
   const [books, setBooks] = useState<Book[]>([])
   const [loading, setLoading] = useState(true)
   const [uploading, setUploading] = useState(false)
@@ -69,11 +80,14 @@ export default function Library({ owner, name, accessToken, onSignOut }: { owner
   const [error, setError] = useState('')
   const [filter, setFilter] = useState<'reading' | 'finished'>('reading')
   const [activeBookId, setActiveBookId] = useState<string | null>(null)
-  const [showProfile, setShowProfile] = useState(false)
+  const [showProfile, setShowProfile] = useState(profilePreview)
+  const [profilePreferences, setProfilePreferences] = useState(() => readProfilePreferences(owner))
+  const profileName = profilePreferences.name || name || (profilePreview ? 'Aarav Mehta' : '')
+  const profileEmail = email || (profilePreview ? 'aarav.mehta@example.com' : undefined)
   const fileInput = useRef<HTMLInputElement>(null)
   const uploadBusy = useRef(false)
   const activeBook = books.find(({ id }) => id === activeBookId)
-  const firstName = name.trim().split(/\s+/u)[0]
+  const firstName = profileName.trim().split(/\s+/u)[0]
   const recent = books.filter((book) => !book.finished && book.lastReadAt !== null)
     .sort((a, b) => (b.lastReadAt ?? 0) - (a.lastReadAt ?? 0))[0]
   const filteredBooks = books.filter((book) => book.finished === (filter === 'finished'))
@@ -224,12 +238,13 @@ export default function Library({ owner, name, accessToken, onSignOut }: { owner
         {error && <p className="feedback feedback-error" role="alert">{error}</p>}
 
         {showProfile ? (
-          <section className="library-card library-profile">
-            <h1>{name || 'Your profile'}</h1>
-            <p>{books.length} {books.length === 1 ? 'book' : 'books'} in your library</p>
-            {onSignOut && <button className="library-outline" onClick={() => void onSignOut().catch((cause) =>
-              setError(cause instanceof Error ? cause.message : 'Could not sign out.'))}>Sign out</button>}
-          </section>
+          <ProfilePage owner={owner} name={profileName} email={profileEmail} books={books}
+            sample={profilePreview} weeklyDays={profilePreferences.weeklyDays} onOpenBook={openBook}
+            onSave={async (preferences: ProfilePreferences) => {
+              await saveProfilePreferences(owner, preferences, accessToken)
+              setProfilePreferences(preferences)
+            }}
+            onSignOut={onSignOut} />
         ) : loading ? (
           <p role="status">Loading your library…</p>
         ) : books.length === 0 ? (

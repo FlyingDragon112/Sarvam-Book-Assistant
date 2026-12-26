@@ -1,7 +1,14 @@
-import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from 'react'
-import { paginateReader, readerBlocks as demoBlocks, type ReaderBlock, type ReaderFragment, type ReaderPage } from './readerPagination'
+import { useEffect, useEffectEvent, useRef, useState, type CSSProperties, type FormEvent } from 'react'
+import { lineHeights, paginateReader, readerBlocks as demoBlocks, type ReaderBlock, type ReaderFragment, type ReaderPage, type LineSpacing } from './readerPagination'
 import type { Book } from './libraryStore'
 import type { TextAnchor } from './apiClient'
+import ReaderNotesComposer from './ReaderNotesComposer'
+import ReaderAudioBar, { type ReaderAudioController } from './ReaderAudioBar'
+import { ReaderToolbar, ReadingTimerSummary } from './ReaderControls'
+import type { ReadingSession } from './readingSessions'
+import { useReadingTimer } from './useReadingTimer'
+import { SavedWordsPanel, WordMeaningDialog } from './ReaderWords'
+import { normalizeWord, readPreviewWords, savePreviewWords, type SavedWord, type WordLookupRequest, type WordMeaning } from './wordMeanings'
 import './DemoReader.css'
 
 type Props = {
@@ -12,7 +19,8 @@ type Props = {
   blocks?: ReaderBlock[]
   initialNotes?: ReaderNote[]
   initialHighlights?: Highlight[]
-  initialWords?: { word: string; meaning: string }[]
+  initialWords?: SavedWord[]
+  onCreateWord?: (meaning: WordMeaning, request: WordLookupRequest) => Promise<SavedWord>
   onCreateNote?: (page: number, text: string) => Promise<ReaderNote>
   onDeleteNote?: (id: string) => Promise<void>
   onCreateHighlight?: (highlight: Highlight, anchorId: string) => Promise<string>
@@ -23,15 +31,51 @@ type Props = {
   loadingError?: string
   onRetry?: () => void
   onTextSizeChange?: (size: number) => void
+  audio?: ReaderAudioController
+  onSaveReadingSession?: (session: ReadingSession) => Promise<void>
 }
-export type Highlight = { id?: string; page: number; text: string; blockId: number; start: number; end: number; color: 'yellow' | 'purple' }
-export type ReaderNote = { id?: string; page: number; text: string }
+const highlightColors = ['green', 'yellow', 'purple', 'red'] as const
+export type HighlightColor = (typeof highlightColors)[number]
+export type Highlight = {
+  id?: string
+  page: number
+  text: string
+  blockId?: number
+  anchorId?: string
+  start: number
+  end: number
+  color: HighlightColor
+}
+export type ReaderNote = { id?: string; page: number; text: string; createdAt?: string }
+type TextSelection = {
+  text: string
+  blockId: number
+  start: number
+  end: number
+  sourcePage: number
+  x: number
+  y: number
+  below: boolean
+}
+
 type Tab = 'Chatbot' | 'Notes' | 'Highlights' | 'Words'
-const emptyWords: { word: string; meaning: string }[] = []
+
+const noteAge = new Intl.RelativeTimeFormat('en', { style: 'narrow' })
+const noteDate = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' })
+
+function noteTimestamp(value: string) {
+  const time = Date.parse(value)
+  if (!Number.isFinite(time)) return null
+  const minutes = Math.max(0, Math.floor((Date.now() - time) / 60000))
+  if (minutes === 0) return { label: 'Just now', title: noteDate.format(time) }
+  if (minutes < 60) return { label: noteAge.format(-minutes, 'minute'), title: noteDate.format(time) }
+  if (minutes < 1440) return { label: noteAge.format(-Math.floor(minutes / 60), 'hour'), title: noteDate.format(time) }
+  return { label: noteAge.format(-Math.floor(minutes / 1440), 'day'), title: noteDate.format(time) }
+}
 
 export default function DemoReader({ book, onBack, onRead, onSaveNote, blocks = demoBlocks,
-  initialNotes, initialHighlights, initialWords = emptyWords, onCreateNote, onDeleteNote,
-  onCreateHighlight, onDeleteHighlight, onLoadMore, hasMore = false, loadingMessage, loadingError, onRetry, onTextSizeChange }: Props) {
+  initialNotes, initialHighlights, initialWords, onCreateWord, onCreateNote, onDeleteNote,
+  onCreateHighlight, onDeleteHighlight, onLoadMore, hasMore = false, loadingMessage, loadingError, onRetry, onTextSizeChange, audio, onSaveReadingSession }: Props) {
   const [anchor, setAnchor] = useState(() => {
     const saved = book.lastAnchor?.block_id ? blocks.find((block) => block.anchorId === book.lastAnchor?.block_id) : undefined
     const block = saved ?? blocks.find((item) => item.sourcePage >= book.page) ?? blocks[0]
@@ -40,21 +84,33 @@ export default function DemoReader({ book, onBack, onRead, onSaveNote, blocks = 
   const [pages, setPages] = useState<ReaderPage[]>([])
   const [tab, setTab] = useState<Tab>('Notes')
   const [fontSize, setFontSize] = useState(() => book.textSize ?? 19)
-  const [settings, setSettings] = useState(false)
-  const [dark, setDark] = useState(false)
-  const [seconds, setSeconds] = useState(25 * 60)
-  const [running, setRunning] = useState(false)
+  const [normalDark, setNormalDark] = useState(false)
+  const [focusDark, setFocusDark] = useState(true)
+  const [focus, setFocus] = useState(false)
+  const [brightness, setBrightness] = useState(100)
+  const [spacing, setSpacing] = useState<LineSpacing>('Normal')
+  const dark = focus ? focusDark : normalDark
+  const timer = useReadingTimer(book.id, book.owner, onSaveReadingSession)
   const [draft, setDraft] = useState('')
+  const [noteSourcePage, setNoteSourcePage] = useState<number | null>(null)
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState('')
-  const [selection, setSelection] = useState<{ text: string; blockId: number; start: number; end: number; sourcePage: number } | null>(null)
+  const [selection, setSelection] = useState<TextSelection | null>(null)
   const [showNotebook, setShowNotebook] = useState(false)
   const viewport = useRef<HTMLDivElement>(null)
   const article = useRef<HTMLElement>(null)
+  const paper = useRef<HTMLElement>(null)
+  const selectionMenu = useRef<HTMLDivElement>(null)
+  const noteInput = useRef<HTMLInputElement>(null)
+  const speech = useRef<SpeechSynthesisUtterance | null>(null)
   const userMoved = useRef(false)
   const [notes, setNotes] = useState<ReaderNote[]>(() => initialNotes ?? Object.entries(book.notes).map(([number, text]) => ({ page: Number(number), text })))
   const [highlights, setHighlights] = useState<Highlight[]>(initialHighlights ?? [])
-  const words = initialWords
+  const [highlightFilter, setHighlightFilter] = useState<HighlightColor | 'all'>('all')
+  const [savingHighlight, setSavingHighlight] = useState(false)
+  const visibleHighlights = highlightFilter === 'all' ? highlights : highlights.filter(({ color }) => color === highlightFilter)
+  const [words, setWords] = useState<SavedWord[]>(() => initialWords ?? readPreviewWords(book.id))
+  const [wordRequest, setWordRequest] = useState<WordLookupRequest | null>(null)
   const exactPage = pages.findIndex((item) => item.fragments.some((fragment) => fragment.id === anchor.blockId
     && anchor.offset >= fragment.blockOffset && anchor.offset < fragment.blockOffset + fragment.text.length))
   const followingPage = pages.findIndex((item) => item.fragments.some((fragment) => fragment.id > anchor.blockId))
@@ -62,6 +118,8 @@ export default function DemoReader({ book, onBack, onRead, onSaveNote, blocks = 
   const visiblePage = pages[pageIndex]
   const page = visiblePage?.fragments.find((fragment) => !fragment.heading)?.sourcePage ?? book.page
   const displayPage = pageIndex + 1
+  const notePage = noteSourcePage ?? page
+  const sourcePages = visiblePage?.fragments.filter((fragment) => !fragment.heading).map((fragment) => fragment.sourcePage) ?? []
 
   useEffect(() => {
     const surface = viewport.current
@@ -73,7 +131,7 @@ export default function DemoReader({ book, onBack, onRead, onSaveNote, blocks = 
       frame = requestAnimationFrame(() => {
         if (cancelled || !surface) return
         const { width, height } = surface.getBoundingClientRect()
-        if (width > 0 && height > 0) setPages(paginateReader(width, height, fontSize, blocks))
+        if (width > 0 && height > 0) setPages(paginateReader(width, height, fontSize, blocks, lineHeights[spacing]))
       })
     }
     const observer = new ResizeObserver(schedule)
@@ -81,7 +139,7 @@ export default function DemoReader({ book, onBack, onRead, onSaveNote, blocks = 
     void document.fonts.ready.then(schedule)
     schedule()
     return () => { cancelled = true; observer.disconnect(); cancelAnimationFrame(frame) }
-  }, [fontSize, blocks])
+  }, [fontSize, blocks, spacing])
 
   const reportRead = useEffectEvent((fragment: ReaderFragment, visibleEnd: number, advanced: boolean) =>
     onRead(fragment.sourcePage, { block_id: fragment.anchorId ?? String(fragment.id), offset: fragment.blockOffset }, visibleEnd, advanced))
@@ -93,11 +151,15 @@ export default function DemoReader({ book, onBack, onRead, onSaveNote, blocks = 
       .catch(() => setNotice('Could not save your reading position.'))
   }, [visiblePage])
 
+  const trackVisiblePages = useEffectEvent(() => timer.recordPages(sourcePages))
   useEffect(() => {
-    if (!running) return
-    const timer = window.setInterval(() => setSeconds((remaining) => Math.max(0, remaining - 1)), 1000)
-    return () => window.clearInterval(timer)
-  }, [running])
+    trackVisiblePages()
+  }, [visiblePage])
+
+  function leaveReader() {
+    timer.finish(false)
+    onBack()
+  }
 
   function navigate(next: number) {
     userMoved.current = true
@@ -130,22 +192,29 @@ export default function DemoReader({ book, onBack, onRead, onSaveNote, blocks = 
 
   async function addNote(event: FormEvent) {
     event.preventDefault()
-    const text = draft.trim()
-    if (!text || saving) return
+    if (await saveNote(draft.trim(), notePage)) {
+      setDraft('')
+      setNoteSourcePage(null)
+    }
+  }
+
+  async function saveNote(text: string, sourcePage: number) {
+    if (!text || saving) return false
     setSaving(true)
     try {
       if (onCreateNote) {
-        const saved = await onCreateNote(page, text)
+        const saved = await onCreateNote(sourcePage, text)
         setNotes((previous) => [...previous, saved])
       } else {
-        const combined = [...notes.filter((note) => note.page === page).map((note) => note.text), text].join('\n\n')
-        await onSaveNote(page, combined)
-        setNotes((previous) => [...previous, { page, text }])
+        const combined = [...notes.filter((note) => note.page === sourcePage).map((note) => note.text), text].join('\n\n')
+        await onSaveNote(sourcePage, combined)
+        setNotes((previous) => [...previous, { page: sourcePage, text, createdAt: new Date().toISOString() }])
       }
-      setDraft('')
       setNotice(onCreateNote ? 'Note saved.' : 'Note added for this session.')
+      return true
     } catch {
       setNotice('Could not save your note. Please try again.')
+      return false
     } finally {
       setSaving(false)
     }
@@ -168,14 +237,24 @@ export default function DemoReader({ book, onBack, onRead, onSaveNote, blocks = 
     }
   }
 
-  function captureSelection() {
+  function captureSelection(clearInvalid = true) {
     const selected = window.getSelection()
-    if (!selected?.rangeCount || selected.isCollapsed || !article.current?.contains(selected.anchorNode)
-      || !article.current.contains(selected.focusNode)) { setSelection(null); return }
+    const surface = paper.current
+    if (!surface || !selected?.rangeCount || selected.isCollapsed || !article.current?.contains(selected.anchorNode)
+      || !article.current.contains(selected.focusNode)) {
+      if (clearInvalid) setSelection(null)
+      return
+    }
+
     const range = selected.getRangeAt(0)
     const node = range.startContainer.nodeType === Node.ELEMENT_NODE ? range.startContainer as Element : range.startContainer.parentElement
     const paragraph = node?.closest<HTMLElement>('[data-block-id]')
-    if (!paragraph || !paragraph.contains(range.endContainer)) { setSelection(null); return }
+    const text = range.toString()
+    if (!paragraph || !paragraph.contains(range.endContainer) || !text.trim()) {
+      setSelection(null)
+      return
+    }
+
     const prefix = range.cloneRange()
     prefix.selectNodeContents(paragraph)
     prefix.setEnd(range.startContainer, range.startOffset)
@@ -183,13 +262,161 @@ export default function DemoReader({ book, onBack, onRead, onSaveNote, blocks = 
     const block = blocks.find((item) => item.id === blockId)
     if (!block) return
     const start = Number(paragraph.dataset.blockOffset) + prefix.toString().length
-    const text = range.toString()
-    setSelection({ text, blockId, start, end: start + text.length, sourcePage: block.sourcePage })
+    const bounds = range.getBoundingClientRect()
+    const area = surface.getBoundingClientRect()
+    const below = bounds.top - area.top < 66
+
+    setSelection({
+      text, blockId, start, end: start + text.length, sourcePage: block.sourcePage,
+      x: bounds.left + bounds.width / 2 - area.left,
+      y: below ? bounds.bottom - area.top + 8 : bounds.top - area.top - 8,
+      below,
+    })
+  }
+
+  function dismissSelection() {
+    setSelection(null)
+    if (article.current?.contains(window.getSelection()?.anchorNode ?? null)) window.getSelection()?.removeAllRanges()
+  }
+
+  const captureTouchSelection = useEffectEvent(() => captureSelection(false))
+
+  useEffect(() => {
+    if (!window.matchMedia('(pointer: coarse)').matches) return
+    let timer: ReturnType<typeof setTimeout>
+    function scheduleSelection() {
+      clearTimeout(timer)
+      timer = setTimeout(() => captureTouchSelection(), 120)
+    }
+    document.addEventListener('selectionchange', scheduleSelection)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('selectionchange', scheduleSelection)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!selection) return
+    function dismissOutside(event: PointerEvent) {
+      if (event.target instanceof Node && !selectionMenu.current?.contains(event.target)) setSelection(null)
+    }
+    function dismissWithEscape(event: KeyboardEvent) {
+      if (event.key === 'Escape') dismissSelection()
+    }
+    document.addEventListener('pointerdown', dismissOutside)
+    document.addEventListener('keydown', dismissWithEscape)
+    return () => {
+      document.removeEventListener('pointerdown', dismissOutside)
+      document.removeEventListener('keydown', dismissWithEscape)
+    }
+  }, [selection])
+
+  useEffect(() => () => {
+    if (speech.current) window.speechSynthesis.cancel()
+  }, [])
+
+  function requestMeaning(text: string, sourcePage: number, context?: string) {
+    const word = normalizeWord(text)
+    if (word) setWordRequest({ word, page: sourcePage, context })
+  }
+
+  function showMeaning() {
+    if (!selection) return
+    const context = blocks.find((block) => block.id === selection.blockId)?.text
+    requestMeaning(selection.text, selection.sourcePage, context)
+    dismissSelection()
+  }
+
+  async function saveWord(meaning: WordMeaning, request: WordLookupRequest) {
+    if (words.some(({ word }) => normalizeWord(word) === normalizeWord(meaning.word))) return
+    if (onCreateWord) {
+      const saved = await onCreateWord(meaning, request)
+      setWords((current) => [...current, saved])
+      return
+    }
+    const next = [...words, { ...meaning, page: request.page }]
+    if (book.isDemo) savePreviewWords(book.id, next)
+    setWords(next)
+  }
+
+  function startSelectionNote() {
+    if (!selection) return
+    setNoteSourcePage(selection.sourcePage)
+    setFocus(false)
+    setTab('Notes')
+    setShowNotebook(true)
+    dismissSelection()
+    requestAnimationFrame(() => noteInput.current?.focus())
+  }
+
+  function listenToSelection() {
+    if (!selection) return
+    speakText(selection.text.trim())
+    dismissSelection()
+  }
+
+  function speakText(text: string, lang?: string) {
+    if (!('speechSynthesis' in window)) {
+      setNotice('Text-to-speech is unavailable in this browser.')
+      return
+    }
+    if (speech.current) window.speechSynthesis.cancel()
+    const utterance = new SpeechSynthesisUtterance(text)
+    if (lang) utterance.lang = lang
+    speech.current = utterance
+    utterance.onend = () => {
+      if (speech.current === utterance) speech.current = null
+    }
+    utterance.onerror = (event) => {
+      if (speech.current !== utterance) return
+      speech.current = null
+      if (event.error !== 'canceled' && event.error !== 'interrupted') setNotice('Could not play the selected text.')
+    }
+    window.speechSynthesis.speak(utterance)
+  }
+
+  async function saveHighlight(color: HighlightColor) {
+    if (!selection || savingHighlight) return
+    const { blockId, sourcePage, text, start, end } = selection
+    const anchorId = blocks.find((block) => block.id === blockId)?.anchorId
+    const duplicate = highlights.some((item) => (item.anchorId ? item.anchorId === anchorId : item.blockId === blockId)
+      && item.start === start && item.end === end)
+    if (duplicate) {
+      setNotice('This passage is already highlighted.')
+      dismissSelection()
+      return
+    }
+
+    setSavingHighlight(true)
+    try {
+      const highlight: Highlight = { page: sourcePage, text, blockId, anchorId, start, end, color }
+      if (onCreateHighlight) highlight.id = await onCreateHighlight(highlight, anchorId ?? String(blockId))
+      setHighlights((previous) => [...previous, highlight])
+      setHighlightFilter((current) => current === 'all' ? current : color)
+      setSelection((current) => current === selection ? null : current)
+      if (article.current?.contains(window.getSelection()?.anchorNode ?? null)) window.getSelection()?.removeAllRanges()
+      setNotice('')
+    } catch {
+      setNotice('Could not save the highlight. Please try again.')
+    } finally {
+      setSavingHighlight(false)
+    }
+  }
+
+  async function removeHighlight(highlight: Highlight) {
+    try {
+      if (onDeleteHighlight && highlight.id) await onDeleteHighlight(highlight.id)
+      setHighlights((previous) => previous.filter((item) => item !== highlight))
+    } catch {
+      setNotice('Could not remove the highlight. Please try again.')
+    }
   }
 
   function highlightedText(fragment: ReaderFragment) {
     const text = fragment.text
-    const matches = highlights.filter((highlight) => highlight.blockId === fragment.id)
+    const matches = highlights.filter((highlight) => highlight.anchorId
+      ? highlight.anchorId === fragment.anchorId
+      : highlight.blockId === fragment.id)
       .map((highlight) => ({ ...highlight, start: Math.max(0, highlight.start - fragment.blockOffset),
         end: Math.min(text.length, highlight.end - fragment.blockOffset) }))
       .filter((highlight) => highlight.end > highlight.start).sort((a, b) => a.start - b.start)
@@ -206,53 +433,69 @@ export default function DemoReader({ book, onBack, onRead, onSaveNote, blocks = 
   }
 
   return (
-    <div className={`demo-reader${dark ? ' demo-reader-dark' : ''}`}>
+    <div className={`demo-reader${dark ? ' demo-reader-dark' : ''}${focus ? ' demo-reader-focus' : ''}`}
+      style={{ '--reader-brightness': brightness / 100 } as CSSProperties}>
       <header className="demo-reader-header">
-        <button className="demo-plain" onClick={onBack}>← <span>Library</span></button>
-        <div className="demo-reader-title"><strong>{book.title}</strong><span>{book.isDemo ? 'Demo book' : `PDF page ${page} of ${book.pageCount}`}</span></div>
+        {!focus && <>
+          <button className="demo-plain" onClick={leaveReader}>← <span>Library</span></button>
+          <div className="demo-reader-title"><strong>{book.title}</strong><span>{book.isDemo ? 'Demo book' : `PDF page ${page} of ${book.pageCount}`}</span></div>
+        </>}
         <div className="demo-reader-tools">
-          <button className="demo-pill" aria-label={running ? 'Pause focus timer' : 'Start focus timer'}
-            onClick={() => { if (seconds === 0) setSeconds(1500); setRunning(!running) }}>
-            <span aria-hidden="true">◷</span> {String(Math.floor(seconds / 60)).padStart(2, '0')}:{String(seconds % 60).padStart(2, '0')}
-          </button>
-          <div className="demo-settings-anchor">
-            <button className="demo-pill" aria-expanded={settings} aria-label="Text size" onClick={() => setSettings(!settings)}>Aa</button>
-            {settings && <label className="demo-font-settings">Text size <output>{fontSize}px</output>
-              <input aria-label="Reading text size" type="range" min="15" max="30" value={fontSize} onChange={(event) => changeFontSize(Number(event.target.value))} />
-            </label>}
-          </div>
-          <button className="demo-round" aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'} onClick={() => setDark(!dark)}>{dark ? '☀' : '☾'}</button>
-          <button className="demo-pill demo-notebook-toggle" aria-expanded={showNotebook} onClick={() => setShowNotebook(!showNotebook)}>Notebook</button>
+          <ReaderToolbar timer={timer} sourcePages={sourcePages} fontSize={fontSize}
+            brightness={brightness} spacing={spacing} dark={dark} focus={focus}
+            onFontSize={changeFontSize} onBrightness={setBrightness} onSpacing={setSpacing}
+            onTheme={focus ? setFocusDark : setNormalDark} onFocus={() => setFocus(!focus)} />
+          {!focus && <button className="demo-pill demo-notebook-toggle" aria-expanded={showNotebook}
+            onClick={() => setShowNotebook(!showNotebook)}>Notebook</button>}
         </div>
       </header>
 
       <main className="demo-reader-layout">
-        <section className="demo-paper" aria-label="Book page">
+        <section ref={paper} className="demo-paper" aria-label="Book page">
           <button className="demo-round demo-page-arrow demo-arrow-left" aria-label="Previous page" disabled={displayPage === 1} onClick={() => navigate(displayPage - 1)}>‹</button>
           <div ref={viewport} className="demo-page-viewport">
-          <article ref={article} className="demo-prose" style={{ fontSize }} onMouseUp={captureSelection} onKeyUp={captureSelection}>
+          <article ref={article} className="demo-prose" style={{ fontSize, lineHeight: lineHeights[spacing] }} onMouseUp={() => captureSelection()} onKeyUp={(event) => { if (event.key !== 'Escape') captureSelection() }}>
             {!visiblePage && <p role="status">Preparing pages…</p>}
             {visiblePage?.fragments.map((fragment) => fragment.heading
               ? <h1 key={fragment.start}>{fragment.text}</h1>
               : <p key={fragment.start} data-block-id={fragment.id} data-block-offset={fragment.blockOffset}>{highlightedText(fragment)}</p>)}
           </article>
           </div>
-          {selection && <div className="demo-selection-bar">
-            <span>Selected text</span><button className="demo-pill" onClick={async () => {
-              if (!highlights.some((highlight) => highlight.blockId === selection.blockId && highlight.start === selection.start && highlight.end === selection.end)) {
-                const highlight: Highlight = { ...selection, page: selection.sourcePage, color: 'yellow' }
-                try {
-                  if (onCreateHighlight) highlight.id = await onCreateHighlight(highlight, blocks.find((block) => block.id === selection.blockId)?.anchorId ?? String(selection.blockId))
-                  setHighlights((previous) => [...previous, highlight])
-                } catch { setNotice('Could not save the highlight. Please try again.'); return }
-              }
-              setSelection(null); setTab('Highlights'); window.getSelection()?.removeAllRanges()
-            }}>Highlight</button>
-          </div>}
+          {selection && (
+            <div ref={selectionMenu} className={`demo-selection-bar${selection.below ? ' demo-selection-below' : ''}`}
+              style={{ '--selection-x': `${selection.x}px`, '--selection-y': `${selection.y}px` } as CSSProperties}
+              role="group" aria-label="Selected text actions" onMouseDown={(event) => event.preventDefault()}>
+              <div className="demo-selection-colors" role="group" aria-label="Highlight color">
+                {highlightColors.map((color) => (
+                  <button key={color} type="button" className={`demo-selection-swatch demo-mark-${color}`}
+                    aria-label={`Highlight in ${color}`} title={`Highlight in ${color}`}
+                    disabled={savingHighlight} onClick={() => void saveHighlight(color)} />
+                ))}
+              </div>
+              <div className="demo-selection-actions">
+                <button type="button" onClick={showMeaning}>
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 6c-2-2-5-2-9-1v14c4-1 7-1 9 1 2-2 5-2 9-1V5c-4-1-7-1-9 1v14" /></svg>
+                  Meaning
+                </button>
+                <button type="button" onClick={startSelectionNote}>
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 20H4V4h16v8m-3 2v8m-4-4h8M8 8h8m-8 4h5" /></svg>
+                  Add note
+                </button>
+                <button type="button" onClick={listenToSelection}>
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9H3Zm13 0a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12" /></svg>
+                  Listen
+                </button>
+              </div>
+            </div>
+          )}
           <button className="demo-round demo-page-arrow demo-arrow-right" aria-label="Next page" disabled={displayPage >= pages.length && !hasMore} onClick={() => navigate(displayPage + 1)}>›</button>
+          <div className="demo-pagination">
+            <span aria-live="polite">Page {displayPage} of {pages.length || 1}{hasMore ? '+' : ''}</span>
+            <progress aria-label="Book progress" value={displayPage} max={pages.length || 1} />
+          </div>
         </section>
 
-        <aside className={`demo-sidebar${showNotebook ? ' demo-sidebar-open' : ''}`} aria-label="Reading notebook">
+        {!focus && <aside className={`demo-sidebar${showNotebook ? ' demo-sidebar-open' : ''}`} aria-label="Reading notebook">
           <div className="demo-tabs" role="tablist" aria-label="Notebook sections">
             {(['Chatbot', 'Notes', 'Highlights', 'Words'] as const).map((label) => <button key={label} role="tab" id={`demo-tab-${label}`} aria-controls="demo-notebook-panel" aria-selected={tab === label} onClick={() => setTab(label)}>
               {label}{label !== 'Chatbot' && ` (${label === 'Notes' ? notes.length : label === 'Highlights' ? highlights.length : words.length})`}
@@ -265,43 +508,79 @@ export default function DemoReader({ book, onBack, onRead, onSaveNote, blocks = 
               <p>Ask about this book or summarize what you’ve read so far.</p>
               <p className="demo-chat-status">Chatbot is not connected yet.</p>
             </div>}
-            {tab === 'Notes' && notes.map((note, index) => <div className="demo-note" key={index}>
-              <div className="demo-note-meta"><button onClick={() => navigateSource(note.page)}>SOURCE PAGE {note.page}</button>
-                <button className="demo-delete-note" aria-label="Delete note" disabled={saving} onClick={() => void deleteNote(index)}>×</button></div>
-              <p>{note.text}</p>
-            </div>)}
-            {tab === 'Highlights' && highlights.map((highlight, index) => <div className="demo-note" key={index}>
-              <div className="demo-note-meta"><button onClick={() => navigateSource(highlight.page)}>SOURCE PAGE {highlight.page}</button>
-                <button aria-label="Remove highlight" onClick={async () => {
-                  try {
-                    if (onDeleteHighlight && highlight.id) await onDeleteHighlight(highlight.id)
-                    setHighlights((previous) => previous.filter((item) => item !== highlight))
-                  } catch { setNotice('Could not remove the highlight. Please try again.') }
-                }}>×</button></div>
-              <p><mark className={`demo-mark-${highlight.color}`}>{highlight.text}</mark></p>
-            </div>)}
-            {tab === 'Words' && words.map(({ word, meaning }) => <div className="demo-note" key={word}><strong>{word}</strong><p>{meaning}</p></div>)}
+            {tab === 'Notes' && notes.map((note, index) => {
+              const timestamp = note.createdAt ? noteTimestamp(note.createdAt) : null
+              return (
+                <div className="demo-note reader-saved-note" key={note.id ?? index}>
+                  <div className="demo-note-meta">
+                    <button type="button" className="reader-note-page" onClick={() => navigateSource(note.page)}>Page {note.page}</button>
+                    <div className="reader-note-details">
+                      {timestamp && <time dateTime={note.createdAt} title={timestamp.title}>{timestamp.label}</time>}
+                      <button type="button" className="demo-delete-note" aria-label="Delete note"
+                        disabled={saving} onClick={() => void deleteNote(index)}>×</button>
+                    </div>
+                  </div>
+                  <p>{note.text}</p>
+                </div>
+              )
+            })}
+            {tab === 'Highlights' && <>
+              <div className="demo-highlight-filters" role="group" aria-label="Filter by color">
+                <span>Filter by color</span>
+                <div className="demo-highlight-swatches">
+                  <button type="button" className="demo-highlight-all" aria-pressed={highlightFilter === 'all'}
+                    onClick={() => setHighlightFilter('all')}>All</button>
+                  {highlightColors.map((color) => (
+                    <button key={color} type="button" className={`demo-highlight-swatch demo-mark-${color}`}
+                      aria-label={`Filter ${color} highlights`} title={`Filter ${color} highlights`}
+                      aria-pressed={highlightFilter === color} onClick={() => setHighlightFilter(color)} />
+                  ))}
+                </div>
+              </div>
+              {visibleHighlights.length === 0 && (
+                <p className="demo-highlight-empty">{highlightFilter === 'all' ? 'No highlights yet.' : `No ${highlightFilter} highlights yet.`}</p>
+              )}
+              {visibleHighlights.map((highlight) => {
+                const block = blocks.find((item) => highlight.anchorId ? item.anchorId === highlight.anchorId : item.id === highlight.blockId)
+                return (
+                  <div className={`demo-highlight-card demo-mark-${highlight.color}`}
+                    key={highlight.id ?? `${highlight.blockId}:${highlight.start}:${highlight.end}`}>
+                    <div className="demo-highlight-meta">
+                      {block ? (
+                        <button type="button" className="demo-highlight-page" onClick={() => {
+                          userMoved.current = true
+                          setAnchor({ blockId: block.id, offset: highlight.start })
+                          setSelection(null)
+                          setShowNotebook(false)
+                        }}>Page {highlight.page}</button>
+                      ) : <span className="demo-highlight-page">Page {highlight.page}</span>}
+                      <button type="button" className="demo-highlight-remove" aria-label="Remove highlight"
+                        onClick={() => void removeHighlight(highlight)}>×</button>
+                    </div>
+                    <blockquote>“{highlight.text}”</blockquote>
+                  </div>
+                )
+              })}
+            </>}
+            {tab === 'Words' && <SavedWordsPanel words={words} onLookup={(word) => requestMeaning(word, page)}
+              onPronounce={(word) => speakText(word, 'en')} onPage={navigateSource} />}
           </div>
-          {tab !== 'Chatbot' && <form className="demo-note-form" onSubmit={addNote}>
-            <label className="onboarding-sr-only" htmlFor="demo-note">Write a note for page {page}</label>
-            <input id="demo-note" placeholder="Write a note…" value={draft} maxLength={2000} onChange={(event) => setDraft(event.target.value)} />
-            <button className="demo-primary" disabled={!draft.trim() || saving}>{saving ? 'Adding…' : 'Add'}</button>
-          </form>}
-        </aside>
+          {tab === 'Highlights' && <p className="demo-highlight-hint">Select any text in the book to highlight it.</p>}
+          {tab === 'Notes' && <ReaderNotesComposer page={notePage} draft={draft} inputRef={noteInput} notebookOpen={showNotebook}
+            saving={saving} onDraftChange={setDraft} onSubmit={addNote} onSaveVoice={saveNote} />}
+        </aside>}
       </main>
+      {timer.summary && <ReadingTimerSummary summary={timer.summary} onBreak={leaveReader} onContinue={timer.dismissSummary} />}
+      {wordRequest && <WordMeaningDialog request={wordRequest}
+        existing={words.find(({ word }) => normalizeWord(word) === wordRequest.word)}
+        onClose={() => setWordRequest(null)} onPronounce={(word) => speakText(word, 'en')} onSave={saveWord} />}
       {(loadingMessage || loadingError) && <div className={`demo-load-status${loadingError ? ' demo-load-error' : ''}`} role="status">
         {loadingError || loadingMessage}{loadingError && <button className="demo-pill" onClick={onRetry}>Retry</button>}
       </div>}
       {notice && <div className="demo-notice" role="status">{notice}<button aria-label="Dismiss message" onClick={() => setNotice('')}>×</button></div>}
-      <footer className="demo-reader-footer">
-        <div className="demo-pagination">
-          <button className="demo-round" aria-label="Previous page" disabled={displayPage === 1} onClick={() => navigate(displayPage - 1)}>‹</button>
-          <span aria-live="polite">Page {displayPage} of {pages.length || 1}{hasMore ? '+' : ''}</span>
-          <progress aria-label="Book progress" value={displayPage} max={pages.length || 1} />
-          <button className="demo-round" aria-label="Next page" disabled={displayPage >= pages.length && !hasMore} onClick={() => navigate(displayPage + 1)}>›</button>
-        </div>
-        <button className="demo-primary" onClick={() => setNotice('Audio will be available when text-to-speech is connected.')}><span aria-hidden="true">▷</span> Listen</button>
-      </footer>
+      <ReaderAudioBar context={{ bookId: book.id, sourcePage: page,
+        text: visiblePage?.fragments.map((fragment) => fragment.text).join(' ') ?? '' }}
+        audio={audio} onUnavailable={setNotice} />
     </div>
   )
 }

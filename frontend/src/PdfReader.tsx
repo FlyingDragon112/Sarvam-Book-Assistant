@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import DemoReader, { type Highlight } from './DemoReader'
-import { apiRequest, type CloudBook, type CloudHighlight, type CloudNote, type ParsedPage, type ReaderState, type TextAnchor, type WindowResult } from './apiClient'
+import DemoReader, { type Highlight, type HighlightColor } from './DemoReader'
+import { apiRequest, type CloudBook, type CloudHighlight, type CloudNote, type CloudWord, type ParsedPage, type ReaderState, type TextAnchor, type WindowResult } from './apiClient'
 import { cloudBookToBook, type Book } from './libraryStore'
+import { saveReadingSession } from './readingSessions'
+import { previewTranslations } from './wordMeanings'
 import type { ReaderBlock } from './readerPagination'
 
 type Props = { book: Book; token: string; onBack: () => void; onBookChanged: (book: Book) => void }
@@ -163,11 +165,13 @@ export default function PdfReader({ book, token, onBack, onBookChanged }: Props)
     return rows
   }, [cache, book.pageCount])
   const blocks = useMemo(() => contentBlocks(contiguous), [contiguous])
-  const savedHighlights = useMemo<Highlight[]>(() => initial?.highlights.flatMap((item) => {
-    const block = blocks.find((block) => block.anchorId === item.text_anchor?.block_id)
-    return block ? [{ id: item.id, page: item.source_page, blockId: block.id, text: item.selected_text,
-      start: item.text_anchor.start, end: item.text_anchor.end, color: item.color === 'purple' ? 'purple' as const : 'yellow' as const }] : []
-  }) ?? [], [initial, blocks])
+  const savedHighlights = useMemo<Highlight[]>(() => initial?.highlights.map((item) => {
+    const color: HighlightColor = item.color === 'green' || item.color === 'purple' || item.color === 'red' ? item.color : 'yellow'
+    return {
+      id: item.id, page: item.source_page, anchorId: item.text_anchor.block_id, text: item.selected_text,
+      start: item.text_anchor.start, end: item.text_anchor.end, color,
+    }
+  }) ?? [], [initial])
 
   if (!initial || blocks.length === 0) return <section className="pdf-opening">
     <button className="demo-pill" onClick={onBack}>← Library</button>
@@ -182,8 +186,19 @@ export default function PdfReader({ book, token, onBack, onBookChanged }: Props)
   const readerBook = { ...book, page: initial.book.last_source_page, lastAnchor: initial.book.last_text_anchor,
     textSize: initial.book.text_size ?? initial.book.last_text_anchor?.font_size ?? book.textSize ?? 19 }
   return <DemoReader book={readerBook} blocks={blocks} onBack={onBack} onRead={reportRead}
-    initialNotes={initial.notes.map((note) => ({ id: note.id, page: note.source_page, text: note.content }))}
-    initialHighlights={savedHighlights} initialWords={initial.words}
+    onSaveReadingSession={(session) => saveReadingSession(token, session)}
+    initialNotes={initial.notes.map((note) => ({ id: note.id, page: note.source_page, text: note.content, createdAt: note.created_at }))}
+    initialHighlights={savedHighlights} initialWords={initial.words.map((item) => ({
+      id: item.id, word: item.word, meaning: item.meaning, page: item.source_page ?? readerBook.page,
+      translations: previewTranslations(item.word),
+    }))}
+    onCreateWord={async (meaning, request) => {
+      const row = await apiRequest<CloudWord>(`/books/${book.id}/words`, token, {
+        method: 'POST',
+        body: JSON.stringify({ source_page: request.page, word: meaning.word, meaning: meaning.meaning, context: request.context?.slice(0, 20000) }),
+      })
+      return { ...meaning, id: row.id, word: row.word, meaning: row.meaning, page: row.source_page }
+    }}
     hasMore={contiguous.length < book.pageCount} loadingMessage={busy ? 'Loading and saving more PDF pages…' : undefined}
     loadingError={error} onRetry={() => { persistProgress(); ensureWindow(lastWindow.current, true) }}
     onLoadMore={() => ensureWindow(Math.min(book.pageCount, contiguous.length + 1))}
@@ -195,7 +210,7 @@ export default function PdfReader({ book, token, onBack, onBookChanged }: Props)
     onSaveNote={async () => { throw new Error('Use the note API to save this note.') }}
     onCreateNote={async (page, text) => {
       const note = await apiRequest<CloudNote>(`/books/${book.id}/notes`, token, { method: 'POST', body: JSON.stringify({ source_page: page, content: text }) })
-      return { id: note.id, page: note.source_page, text: note.content }
+      return { id: note.id, page: note.source_page, text: note.content, createdAt: note.created_at }
     }}
     onDeleteNote={(id) => apiRequest<void>(`/notes/${id}`, token, { method: 'DELETE' })}
     onCreateHighlight={async (highlight, anchorId) => {

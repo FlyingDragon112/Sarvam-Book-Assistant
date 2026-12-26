@@ -1,5 +1,8 @@
 import { demoPages } from './demoBook'
 
+export const lineHeights = { Compact: 1.45, Normal: 1.7, Relaxed: 1.95 }
+export type LineSpacing = keyof typeof lineHeights
+
 export type ReaderBlock = { id: number; anchorId?: string; sourcePage: number; text: string; start: number; heading: boolean }
 export type ReaderFragment = ReaderBlock & { blockOffset: number; end: number }
 export type ReaderPage = { fragments: ReaderFragment[]; start: number; end: number }
@@ -15,10 +18,10 @@ export const readerBlocks: ReaderBlock[] = demoPages.flatMap((page, index) => {
 })
 
 /** Measure actual browser typography and split at word boundaries, never dropping text. */
-export function paginateReader(width: number, height: number, fontSize: number, blocks: ReaderBlock[] = readerBlocks): ReaderPage[] {
+export function paginateReader(width: number, height: number, fontSize: number, blocks: ReaderBlock[] = readerBlocks, lineHeight = 1.7): ReaderPage[] {
   const measure = document.createElement('article')
   measure.className = 'demo-prose demo-pagination-measure'
-  Object.assign(measure.style, { width: `${width}px`, fontSize: `${fontSize}px` })
+  Object.assign(measure.style, { width: `${width}px`, fontSize: `${fontSize}px`, lineHeight })
   document.body.append(measure)
   const pages: ReaderPage[] = []
   let fragments: ReaderFragment[] = []
