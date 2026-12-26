@@ -189,6 +189,7 @@ export default function ProfilePage({ owner, name, email, books, sample, weeklyD
 
   return (
     <div className="profile-dashboard">
+      <div className="profile-top-row">
       <dl className="profile-stats" aria-label="Reading totals">
         {cards.map(({ label, value, icon }) => (
           <div className="library-card profile-stat" key={label}>
@@ -217,10 +218,13 @@ export default function ProfilePage({ owner, name, email, books, sample, weeklyD
             onClick={() => void signOut()}>{signingOut ? 'Signing out…' : 'Sign out'}</button>}
         </div>
       </section>
+      </div>
       {error && <p className="feedback feedback-error" role="alert">{error}</p>}
 
+      <div className="profile-middle-grid">
       <ReadingActivity activity={stats.activity} today={today} monday={monday} />
       <WeeklyGoal activity={stats.activity} monday={monday} weeklyDays={weeklyDays} />
+      </div>
 
       <div className="profile-bottom-grid">
         <section className="library-card profile-panel" aria-labelledby="profile-journal">

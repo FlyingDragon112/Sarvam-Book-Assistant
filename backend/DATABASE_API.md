@@ -209,7 +209,37 @@ do not delete the persistent cookie. Invalid/revoked sessions return to login.
 Supabase's configured session limits and clearing browser cookies can also
 require signing in again.
 
-## Verification
+## Book chatbot
+
+`POST /api/books/{book_id}/chat` accepts `question`, a `read_until` cursor
+(`source_page`, `block_id`, `offset`), and up to ten recent user/assistant turns.
+Authentication and book ownership are checked before reading cached pages from
+Supabase. Text stops at the furthest displayed passage, including its exact
+paragraph offset; prefetched unread content is excluded. This frontier is stored
+inside `books.last_text_anchor.read_until`, preserving progress when navigating
+backward without adding columns. Older reading positions acquire a frontier when
+the reader is next opened; earlier reading activity cannot be reconstructed.
+
+Sarvam 105B answers through the Python SDK with reasoning disabled. Large reading
+contexts are condensed in batches that include all read text, and responses expose
+`condensed` and `read_through_page`. Condensed context may lose fine details.
+Conversation history stays in browser memory for the open reader session and is
+sent for follow-ups; it is not written to Supabase. This endpoint never submits
+PDF pages for parsing.
+
+## Verification checks
+
+### Chatbot voice input
+
+`POST /api/reader/chat/transcribe` accepts a multipart `audio` upload and requires
+an authenticated session. It uses the Python SDK's
+`speech_to_text.transcribe(model='saaras:v4', mode='codemix', language_code='unknown')`.
+The browser limits recordings to 29 seconds; uploads over 10 MB, silence, and
+questions over 2,000 characters are rejected. The response contains `text` and
+`language`. Transcripts fill the editable chat draft and are sent to the chatbot
+only when the user chooses Send. Audio is not saved in Supabase.
+
+### Running checks
 
 ```text
 python -m unittest discover -s backend/tests -p "test_*.py"

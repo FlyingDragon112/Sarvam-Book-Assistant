@@ -5,6 +5,19 @@ export class ApiError extends Error {
   constructor(status: number, message: string) { super(message); this.status = status }
 }
 
+export async function narrationRequest(text: string, language: string, rate: number, signal: AbortSignal, readerToken?: string) {
+  const token = readerToken || authSession?.session.access_token || (await refreshAuthSession()).session.access_token
+  if (signal.aborted) throw new DOMException('Narration cancelled.', 'AbortError')
+  return apiRequest<{ audio: string; content_type: string }>('/reader/narration', token,
+    { method: 'POST', body: JSON.stringify({ text, language, rate }), signal })
+}
+
+export async function authenticatedReaderRequest<T>(path: string, payload: unknown, signal: AbortSignal, readerToken?: string) {
+  const token = readerToken || authSession?.session.access_token || (await refreshAuthSession()).session.access_token
+  signal.throwIfAborted()
+  return apiRequest<T>(path, token, { method: 'POST', body: payload instanceof FormData ? payload : JSON.stringify(payload), signal })
+}
+
 export type AuthResult = {
   message: string; user: { id: string; email?: string }; onboarding_required: boolean
   session: { access_token: string; refresh_token?: string; expires_in?: number; expires_at?: number }
@@ -101,8 +114,9 @@ export async function apiRequest<T>(path: string, token: string, options: Reques
   return body as T
 }
 
-export type TextAnchor = { block_id: string; offset: number }
-export type ReadPosition = { block_id?: string; offset?: number; font_size?: number }
+export type ReadCursor = { source_page: number; block_id: string; offset: number }
+export type TextAnchor = { block_id: string; offset: number; read_until?: ReadCursor }
+export type ReadPosition = { block_id?: string; offset?: number; font_size?: number; read_until?: ReadCursor }
 export type CloudBook = {
   id: string; user_id: string; title: string; pdf_storage_path: string; total_pdf_pages: number
   last_source_page: number; last_text_anchor: ReadPosition | null; status: 'reading' | 'finished'; text_size?: number

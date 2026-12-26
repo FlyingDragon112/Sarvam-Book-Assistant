@@ -197,7 +197,7 @@ export default function Library({ owner, name, email, accessToken, profilePrevie
   )
 
   if (activeBook?.isDemo) {
-    return <DemoReader key={activeBook.id} book={activeBook}
+    return <DemoReader key={activeBook.id} book={activeBook} token={accessToken}
       onBack={() => setActiveBookId(null)}
       onRead={(page) => recordPage(activeBook.id, page)}
       onTextSizeChange={(size) => { void changeBook(activeBook.id, (book) => ({ ...book, textSize: size })) }}

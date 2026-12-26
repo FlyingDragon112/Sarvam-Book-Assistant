@@ -9,7 +9,7 @@ from uuid import UUID
 
 from dotenv import load_dotenv
 
-from fastapi import APIRouter, Cookie, Depends, FastAPI, File, HTTPException, Query, Response, UploadFile
+from fastapi import APIRouter, Cookie, Depends, FastAPI, File, Form, HTTPException, Query, Response, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -272,6 +272,53 @@ def update_word(word_id: UUID, details: api_functions.WordUpdate,
 def delete_word(word_id: UUID, user: api_functions.DatabaseUser = Depends(current_database_user)):
     api_functions.delete_record(user, "saved_words", word_id)
     return Response(status_code=204)
+
+
+@api.post('/words/{word_id}/translation', tags=['Saved words'])
+def translate_word(word_id: UUID, details: api_functions.SavedWordTranslationRequest,
+                   user: api_functions.DatabaseUser = Depends(current_database_user)):
+    return api_functions.translate_saved_word(user, word_id, details)
+
+
+@api.post('/reader/narration', tags=['Reader'])
+def page_narration(details: api_functions.NarrationRequest,
+                   user: api_functions.DatabaseUser = Depends(current_database_user)):
+    return api_functions.create_page_narration(details)
+
+
+@api.post('/reader/voice-note', tags=['Reader'])
+def voice_note(audio: UploadFile = File(...), book_title: str = Form(..., min_length=1, max_length=500),
+               page_content: str = Form('', max_length=48000), page: int = Form(..., ge=1),
+               user: api_functions.DatabaseUser = Depends(current_database_user)):
+    try:
+        content = audio.file.read(10_000_001)
+        return api_functions.dictate_voice_note(content, 'voice-note' + ('.mp4' if 'mp4' in (audio.content_type or '') else '.webm'),
+            audio.content_type or 'application/octet-stream', book_title, page_content, page)
+    finally:
+        audio.file.close()
+
+
+@api.post('/reader/word-meaning', tags=['Reader'])
+def word_meaning(details: api_functions.WordMeaningRequest,
+                 user: api_functions.DatabaseUser = Depends(current_database_user)):
+    return api_functions.lookup_word_meaning(details)
+
+
+@api.post('/reader/chat/transcribe', tags=['Reader'])
+def transcribe_question(audio: UploadFile = File(...),
+                         user: api_functions.DatabaseUser = Depends(current_database_user)):
+    try:
+        content_type = audio.content_type or 'application/octet-stream'
+        return api_functions.transcribe_chat_question(audio.file.read(10_000_001),
+            'question.mp4' if 'mp4' in content_type else 'question.webm', content_type)
+    finally:
+        audio.file.close()
+
+
+@api.post('/books/{book_id}/chat', tags=['Reader'])
+def chat_about_book(book_id: UUID, details: api_functions.BookChatRequest,
+                     user: api_functions.DatabaseUser = Depends(current_database_user)):
+    return api_functions.book_chat(user, book_id, details)
 
 
 app.include_router(api, prefix="/api")

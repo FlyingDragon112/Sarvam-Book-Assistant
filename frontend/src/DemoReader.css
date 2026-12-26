@@ -20,6 +20,7 @@
 
 /* Reading pages have a measured, fixed content area. Overflow becomes a page. */
 .demo-reader{height:100svh;min-height:0;overflow:hidden}
+.demo-reader:not(.demo-reader-listening){--reader-footer-height:0px}
 .demo-reader-header,.demo-reader-footer{flex-shrink:0}
 .demo-reader-layout{min-height:0;grid-template-rows:minmax(0,1fr);margin:0 auto;overflow:hidden}
 .demo-paper{min-height:0;overflow:hidden}
@@ -68,6 +69,7 @@
 
 .demo-highlight-filters {
   flex-wrap: wrap;
+  padding: 5px;
   color: var(--reader-muted);
   font-size: 13px;
 }
@@ -75,6 +77,8 @@
 .demo-highlight-swatches {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  padding: 4px;
   gap: 6px;
 }
 
@@ -451,17 +455,20 @@ button.demo-highlight-page:hover {
   position: absolute;
   inset: auto 44px 10px;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 3px;
   color: var(--reader-muted);
   font-size: 12px;
 }
 
 .demo-pagination > span { white-space: nowrap; }
+.demo-pagination-position { display:flex; align-items:center; justify-content:center; gap:8px; white-space:nowrap; }
+.demo-paper { padding-bottom:52px; }
 
 .demo-pagination progress {
-  width: min(76px, 25%);
+  width: 76px;
   height: 7px;
   accent-color: #0f766e;
 }

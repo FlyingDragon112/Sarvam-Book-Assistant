@@ -20,6 +20,8 @@ const sessionResponse = () => ({ message: 'Logged in.', user: { id: userId },
 const saved = new Map()
 const parseCounts = new Map()
 const windows = []
+const chats = []
+let transcriptions = 0
 let browser
 try {
   for (let attempt = 0; attempt < 100; attempt++) {
@@ -30,6 +32,22 @@ try {
   browser = await chromium.launch({ channel: 'msedge', headless: true })
   const page = await browser.newPage({ viewport: { width: 1366, height: 768 } })
   page.setDefaultTimeout(15000)
+  await page.addInitScript(() => {
+    window.stoppedTracks = 0
+    Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { value: async () => ({ getTracks: () => [{ stop() { window.stoppedTracks++ } }] }) })
+    window.MediaRecorder = class {
+      static isTypeSupported() { return true }
+      constructor() { this.mimeType = 'audio/webm'; this.state = 'inactive' }
+      start() { this.state = 'recording' }
+      stop() {
+        this.state = 'inactive'
+        queueMicrotask(() => {
+          this.ondataavailable?.({ data: new Blob(['recorded question'], { type: this.mimeType }) })
+          this.onstop?.()
+        })
+      }
+    }
+  })
   await page.route('**/api/**', async (route) => {
     const request = route.request()
     const url = new URL(request.url())
@@ -37,7 +55,11 @@ try {
     const method = request.method()
     const payload = request.headers()['content-type']?.includes('application/json') ? request.postDataJSON() : null
     let response
-    if (path === '/auth/login') { authenticated = true; response = sessionResponse() }
+    if (path === '/reader/chat/transcribe') {
+      transcriptions++
+      response = { text: 'What did Mira notice?', language: 'en-IN' }
+    }
+    else if (path === '/auth/login') { authenticated = true; response = sessionResponse() }
     else if (path === '/auth/refresh') {
       if (!authenticated) { await route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ detail: 'No saved session.' }) }); return }
       refreshCount++
@@ -71,6 +93,9 @@ try {
         rows.push(saved.get(number))
       }
       response = { ready: rows.every((row) => row.status === 'completed'), first_page: first, last_page: last, pages: rows }
+    } else if (path === `/books/${bookId}/chat` && method === 'POST') {
+      chats.push(payload)
+      response = { answer: 'Mira watched the boats return. [PDF page 1]', read_through_page: payload.read_until.source_page, condensed: false }
     } else if (path === `/books/${bookId}` && method === 'PATCH') {
       const size = payload.text_size ?? book.text_size ?? 19
       Object.assign(book, payload, { last_read_at: new Date().toISOString() })
@@ -103,12 +128,39 @@ try {
   assert.equal(windows[0].current_page, null)
   assert.equal(windows[0].n, 5)
   assert.deepEqual([...parseCounts.keys()], [1, 2, 3, 4, 5])
+  await page.getByRole('tab', { name: 'Chatbot', exact: true }).click()
+  await page.getByRole('button', { name: 'Summarize what I’ve read so far', exact: true }).click()
+  await page.locator('.reader-chat-assistant').waitFor()
+  assert.equal(chats.length, 1)
+  assert.equal(chats[0].read_until.source_page, 1)
+  assert.ok(chats[0].read_until.offset > 0 && chats[0].read_until.offset < saved.get(1).page_content.blocks[0].text.length)
+  await page.getByRole('tab', { name: 'Notes (0)', exact: true }).click()
+  await page.getByRole('tab', { name: 'Chatbot', exact: true }).click()
+  assert.equal(await page.locator('.reader-chat-assistant').count(), 1)
+  await page.getByLabel('Ask about your book', { exact: true }).fill('Explain that in Hindi.')
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
+  await page.waitForFunction(() => document.querySelectorAll('.reader-chat-assistant').length === 2)
+  assert.equal(chats[1].history.length, 2)
+  await page.getByRole('button', { name: 'Record a question', exact: true }).click()
+  await page.getByRole('button', { name: 'Stop recording', exact: true }).click()
+  await page.waitForFunction(() => document.querySelector('#reader-chat-question')?.value === 'What did Mira notice?')
+  assert.equal(transcriptions, 1)
+  assert.equal(chats.length, 2, 'Transcription must wait for explicit Send')
+  assert.ok(await page.evaluate(() => window.stoppedTracks > 0))
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
+  await page.waitForFunction(() => document.querySelectorAll('.reader-chat-assistant').length === 3)
+  await page.getByRole('button', { name: 'Record a question', exact: true }).click()
+  await page.getByRole('button', { name: 'Discard recording', exact: true }).click()
+  assert.equal(transcriptions, 1)
+  await page.getByRole('tab', { name: 'Notes (0)', exact: true }).click()
+  console.log('Chat uses the visible read boundary, preserves tab history, and sends follow-up context: passed')
+  console.log('Saaras voice input fills an editable draft, waits for Send, releases the microphone, and supports discard: passed')
   for (let attempt = 0; attempt < 14; attempt++) {
-    if ((await page.locator('.demo-reader-title span').innerText()).includes('PDF page 3')) break
+    if ((await page.locator('.demo-pagination-position span').innerText()).includes('Page 3')) break
     await page.getByRole('button', { name: 'Next page', exact: true }).last().click()
     await page.waitForTimeout(100)
   }
-  await page.waitForFunction(() => document.querySelector('.demo-reader-title span')?.textContent?.includes('PDF page 3'))
+  await page.waitForFunction(() => document.querySelector('.demo-pagination-position span')?.textContent?.includes('Page 3'))
   await page.waitForTimeout(2500)
   assert.ok(windows.some((window) => window.current_page === 3 && window.n === 3))
   assert.ok(saved.has(6))

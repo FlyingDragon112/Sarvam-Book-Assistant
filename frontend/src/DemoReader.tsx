@@ -1,17 +1,20 @@
 import { useEffect, useEffectEvent, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { lineHeights, paginateReader, readerBlocks as demoBlocks, type ReaderBlock, type ReaderFragment, type ReaderPage, type LineSpacing } from './readerPagination'
 import type { Book } from './libraryStore'
-import type { TextAnchor } from './apiClient'
+import type { ReadCursor, TextAnchor } from './apiClient'
+import ReaderChat from './ReaderChat'
+import { furthestReadCursor } from './readingProgress'
 import ReaderNotesComposer from './ReaderNotesComposer'
 import ReaderAudioBar, { type ReaderAudioController } from './ReaderAudioBar'
 import { ReaderToolbar, ReadingTimerSummary } from './ReaderControls'
 import type { ReadingSession } from './readingSessions'
 import { useReadingTimer } from './useReadingTimer'
 import { SavedWordsPanel, WordMeaningDialog } from './ReaderWords'
-import { normalizeWord, readPreviewWords, savePreviewWords, type SavedWord, type WordLookupRequest, type WordMeaning } from './wordMeanings'
+import { normalizeWord, surroundingSentence, readPreviewWords, savePreviewWords, type SavedWord, type WordLookupRequest, type WordMeaning } from './wordMeanings'
 import './DemoReader.css'
 
 type Props = {
+  token?: string
   book: Book
   onBack: () => void
   onRead: (page: number, anchor?: TextAnchor, visibleEnd?: number, userAdvanced?: boolean) => Promise<void>
@@ -21,6 +24,7 @@ type Props = {
   initialHighlights?: Highlight[]
   initialWords?: SavedWord[]
   onCreateWord?: (meaning: WordMeaning, request: WordLookupRequest) => Promise<SavedWord>
+  onDeleteWord?: (id: string) => Promise<void>
   onCreateNote?: (page: number, text: string) => Promise<ReaderNote>
   onDeleteNote?: (id: string) => Promise<void>
   onCreateHighlight?: (highlight: Highlight, anchorId: string) => Promise<string>
@@ -74,8 +78,8 @@ function noteTimestamp(value: string) {
 }
 
 export default function DemoReader({ book, onBack, onRead, onSaveNote, blocks = demoBlocks,
-  initialNotes, initialHighlights, initialWords, onCreateWord, onCreateNote, onDeleteNote,
-  onCreateHighlight, onDeleteHighlight, onLoadMore, hasMore = false, loadingMessage, loadingError, onRetry, onTextSizeChange, audio, onSaveReadingSession }: Props) {
+  initialNotes, initialHighlights, initialWords, onCreateWord, onDeleteWord, onCreateNote, onDeleteNote,
+  onCreateHighlight, onDeleteHighlight, onLoadMore, hasMore = false, loadingMessage, loadingError, onRetry, onTextSizeChange, audio, onSaveReadingSession, token }: Props) {
   const [anchor, setAnchor] = useState(() => {
     const saved = book.lastAnchor?.block_id ? blocks.find((block) => block.anchorId === book.lastAnchor?.block_id) : undefined
     const block = saved ?? blocks.find((item) => item.sourcePage >= book.page) ?? blocks[0]
@@ -97,6 +101,7 @@ export default function DemoReader({ book, onBack, onRead, onSaveNote, blocks = 
   const [notice, setNotice] = useState('')
   const [selection, setSelection] = useState<TextSelection | null>(null)
   const [showNotebook, setShowNotebook] = useState(false)
+  const [showAudio, setShowAudio] = useState(false)
   const viewport = useRef<HTMLDivElement>(null)
   const article = useRef<HTMLElement>(null)
   const paper = useRef<HTMLElement>(null)
@@ -104,6 +109,7 @@ export default function DemoReader({ book, onBack, onRead, onSaveNote, blocks = 
   const noteInput = useRef<HTMLInputElement>(null)
   const speech = useRef<SpeechSynthesisUtterance | null>(null)
   const userMoved = useRef(false)
+  const readFrontier = useRef<ReadCursor | undefined>(book.lastAnchor?.read_until)
   const [notes, setNotes] = useState<ReaderNote[]>(() => initialNotes ?? Object.entries(book.notes).map(([number, text]) => ({ page: Number(number), text })))
   const [highlights, setHighlights] = useState<Highlight[]>(initialHighlights ?? [])
   const [highlightFilter, setHighlightFilter] = useState<HighlightColor | 'all'>('all')
@@ -141,8 +147,16 @@ export default function DemoReader({ book, onBack, onRead, onSaveNote, blocks = 
     return () => { cancelled = true; observer.disconnect(); cancelAnimationFrame(frame) }
   }, [fontSize, blocks, spacing])
 
-  const reportRead = useEffectEvent((fragment: ReaderFragment, visibleEnd: number, advanced: boolean) =>
-    onRead(fragment.sourcePage, { block_id: fragment.anchorId ?? String(fragment.id), offset: fragment.blockOffset }, visibleEnd, advanced))
+  const lastFragment = visiblePage?.fragments[visiblePage.fragments.length - 1]
+  const currentReadEnd: ReadCursor | undefined = lastFragment?.anchorId ? {
+    source_page: lastFragment.sourcePage, block_id: lastFragment.anchorId,
+    offset: lastFragment.blockOffset + lastFragment.text.length,
+  } : undefined
+  const reportRead = useEffectEvent((fragment: ReaderFragment, visibleEnd: number, advanced: boolean) => {
+    readFrontier.current = furthestReadCursor(readFrontier.current, currentReadEnd)
+    return onRead(fragment.sourcePage, { block_id: fragment.anchorId ?? String(fragment.id),
+      offset: fragment.blockOffset, read_until: readFrontier.current }, visibleEnd, advanced)
+  })
   useEffect(() => {
     const first = visiblePage?.fragments.find((fragment) => !fragment.heading) ?? visiblePage?.fragments[0]
     const advanced = userMoved.current
@@ -317,12 +331,20 @@ export default function DemoReader({ book, onBack, onRead, onSaveNote, blocks = 
 
   function requestMeaning(text: string, sourcePage: number, context?: string) {
     const word = normalizeWord(text)
+    if (!context) {
+      const block = blocks.find((item) => item.sourcePage === sourcePage && item.text.toLowerCase().includes(word))
+      if (block) {
+        const start = block.text.toLowerCase().indexOf(word)
+        context = surroundingSentence(block.text, start, start + word.length)
+      }
+    }
     if (word) setWordRequest({ word, page: sourcePage, context })
   }
 
   function showMeaning() {
     if (!selection) return
-    const context = blocks.find((block) => block.id === selection.blockId)?.text
+    const block = blocks.find((block) => block.id === selection.blockId)
+    const context = block ? surroundingSentence(block.text, selection.start, selection.end) : undefined
     requestMeaning(selection.text, selection.sourcePage, context)
     dismissSelection()
   }
@@ -337,6 +359,15 @@ export default function DemoReader({ book, onBack, onRead, onSaveNote, blocks = 
     const next = [...words, { ...meaning, page: request.page }]
     if (book.isDemo) savePreviewWords(book.id, next)
     setWords(next)
+  }
+
+  async function deleteWord(word: SavedWord) {
+    if (word.id && onDeleteWord) await onDeleteWord(word.id)
+    setWords((current) => {
+      const next = current.filter((item) => word.id ? item.id !== word.id : item.word !== word.word)
+      if (book.isDemo) savePreviewWords(book.id, next)
+      return next
+    })
   }
 
   function startSelectionNote() {
@@ -433,14 +464,16 @@ export default function DemoReader({ book, onBack, onRead, onSaveNote, blocks = 
   }
 
   return (
-    <div className={`demo-reader${dark ? ' demo-reader-dark' : ''}${focus ? ' demo-reader-focus' : ''}`}
+    <div className={`demo-reader${dark ? ' demo-reader-dark' : ''}${focus ? ' demo-reader-focus' : ''}${showAudio ? ' demo-reader-listening' : ''}`}
       style={{ '--reader-brightness': brightness / 100 } as CSSProperties}>
       <header className="demo-reader-header">
         {!focus && <>
           <button className="demo-plain" onClick={leaveReader}>← <span>Library</span></button>
-          <div className="demo-reader-title"><strong>{book.title}</strong><span>{book.isDemo ? 'Demo book' : `PDF page ${page} of ${book.pageCount}`}</span></div>
+          <div className="demo-reader-title"><strong>{book.title}</strong>{book.isDemo && <span>Demo book</span>}</div>
         </>}
         <div className="demo-reader-tools">
+          <button type="button" className="demo-pill" aria-expanded={showAudio} aria-controls="reader-page-audio"
+            onClick={() => setShowAudio(!showAudio)}>Listen to this page</button>
           <ReaderToolbar timer={timer} sourcePages={sourcePages} fontSize={fontSize}
             brightness={brightness} spacing={spacing} dark={dark} focus={focus}
             onFontSize={changeFontSize} onBrightness={setBrightness} onSpacing={setSpacing}
@@ -490,8 +523,10 @@ export default function DemoReader({ book, onBack, onRead, onSaveNote, blocks = 
           )}
           <button className="demo-round demo-page-arrow demo-arrow-right" aria-label="Next page" disabled={displayPage >= pages.length && !hasMore} onClick={() => navigate(displayPage + 1)}>›</button>
           <div className="demo-pagination">
-            <span aria-live="polite">Page {displayPage} of {pages.length || 1}{hasMore ? '+' : ''}</span>
-            <progress aria-label="Book progress" value={displayPage} max={pages.length || 1} />
+            <div className="demo-pagination-position">
+              <span aria-live="polite">Page {page} of {book.pageCount}</span>
+              <progress aria-label="Book progress" value={page} max={book.pageCount || 1} />
+            </div>
           </div>
         </section>
 
@@ -502,12 +537,8 @@ export default function DemoReader({ book, onBack, onRead, onSaveNote, blocks = 
             </button>)}
           </div>
           <div id="demo-notebook-panel" className="demo-notebook-list" role="tabpanel" aria-labelledby={`demo-tab-${tab}`}>
-            {tab === 'Chatbot' && <div className="demo-chat-placeholder">
-              <span aria-hidden="true">✦</span>
-              <h2>Your reading companion</h2>
-              <p>Ask about this book or summarize what you’ve read so far.</p>
-              <p className="demo-chat-status">Chatbot is not connected yet.</p>
-            </div>}
+            <div hidden={tab !== 'Chatbot'}><ReaderChat bookId={book.id} token={token} isDemo={book.isDemo} active={tab === 'Chatbot'}
+              readUntil={currentReadEnd} /></div>
             {tab === 'Notes' && notes.map((note, index) => {
               const timestamp = note.createdAt ? noteTimestamp(note.createdAt) : null
               return (
@@ -563,24 +594,25 @@ export default function DemoReader({ book, onBack, onRead, onSaveNote, blocks = 
               })}
             </>}
             {tab === 'Words' && <SavedWordsPanel words={words} onLookup={(word) => requestMeaning(word, page)}
-              onPronounce={(word) => speakText(word, 'en')} onPage={navigateSource} />}
+              onPronounce={(word) => speakText(word, 'en')} onPage={navigateSource} onDelete={deleteWord} />}
           </div>
           {tab === 'Highlights' && <p className="demo-highlight-hint">Select any text in the book to highlight it.</p>}
           {tab === 'Notes' && <ReaderNotesComposer page={notePage} draft={draft} inputRef={noteInput} notebookOpen={showNotebook}
+            bookTitle={book.title} pageContent={visiblePage?.fragments.map((fragment) => fragment.text).join('\n') ?? ''} token={token}
             saving={saving} onDraftChange={setDraft} onSubmit={addNote} onSaveVoice={saveNote} />}
         </aside>}
       </main>
       {timer.summary && <ReadingTimerSummary summary={timer.summary} onBreak={leaveReader} onContinue={timer.dismissSummary} />}
-      {wordRequest && <WordMeaningDialog request={wordRequest}
+      {wordRequest && <WordMeaningDialog request={wordRequest} token={token}
         existing={words.find(({ word }) => normalizeWord(word) === wordRequest.word)}
         onClose={() => setWordRequest(null)} onPronounce={(word) => speakText(word, 'en')} onSave={saveWord} />}
       {(loadingMessage || loadingError) && <div className={`demo-load-status${loadingError ? ' demo-load-error' : ''}`} role="status">
         {loadingError || loadingMessage}{loadingError && <button className="demo-pill" onClick={onRetry}>Retry</button>}
       </div>}
       {notice && <div className="demo-notice" role="status">{notice}<button aria-label="Dismiss message" onClick={() => setNotice('')}>×</button></div>}
-      <ReaderAudioBar context={{ bookId: book.id, sourcePage: page,
+      {showAudio && <ReaderAudioBar onClose={() => setShowAudio(false)} context={{ bookId: book.id, sourcePage: page,
         text: visiblePage?.fragments.map((fragment) => fragment.text).join(' ') ?? '' }}
-        audio={audio} onUnavailable={setNotice} />
+        audio={audio} token={token} onUnavailable={setNotice} />}
     </div>
   )
 }

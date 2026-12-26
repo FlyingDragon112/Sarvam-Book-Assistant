@@ -14,9 +14,8 @@ import uuid
 
 import bleach
 from pypdf import PdfReader, PdfWriter
-import requests
+from backend.sarvam_client import create_sarvam_client, parse_request
 
-API = "https://api.sarvam.ai/doc-ai/v1/job"
 _CACHE_LOCK = threading.RLock()
 VISUAL_TAGS = {"image", "image-caption", "photograph", "chart", "diagram", "signature", "advertisement"}
 
@@ -109,20 +108,16 @@ def pdf_to_html(
     if target == cache_path or source == cache_path:
         raise ValueError("Source, cache, and HTML output paths must differ.")
 
-    with _CACHE_LOCK, requests.Session() as session:
+    with _CACHE_LOCK:
         cached = json.loads(cache_path.read_text(encoding="utf-8")) if cache_path.exists() else {}
         missing = [number for number in range(first, last + 1) if str(number) not in cached]
         key = api_key or os.environ.get("SARVAM_API_KEY")
         if missing and not key:
             raise ValueError("Set SARVAM_API_KEY before processing uncached pages.")
-        if key:
-            session.headers["api-subscription-key"] = key
+        client = create_sarvam_client(key) if missing else None
 
         def call(method: str, endpoint: str, **kwargs) -> dict:
-            response = session.request(method, API + endpoint, timeout=(30, 180), **kwargs)
-            if not response.ok:
-                raise RuntimeError(f"Sarvam returned HTTP {response.status_code} for {endpoint}; check your API key, credits, and request limits.")
-            return response.json()
+            return parse_request(client, method, endpoint, **kwargs)
 
         for offset in range(0, len(missing), 20):
             numbers = missing[offset:offset + 20]

@@ -18,6 +18,9 @@ class FakeResponse:
     def json(self):
         return self.payload
 
+    def model_dump(self, **kwargs):
+        return self.payload
+
 
 class ConversionTests(unittest.TestCase):
     def test_splits_long_pdf_and_preserves_page_numbers(self):
@@ -41,7 +44,7 @@ class ConversionTests(unittest.TestCase):
             for _ in range(21):
                 writer.add_blank_page(width=600, height=800)
             writer.write(source)
-            with patch("requests.Session.request", autospec=True, side_effect=request):
+            with patch("backend.pdf_to_html.parse_request", side_effect=lambda *args, **kwargs: request(*args, **kwargs).json()):
                 result = pdf_to_html(source, api_key="test-key", n=21, cache_dir=Path(directory) / "cache")
             self.assertEqual(len(submissions), 2)
             self.assertIn('id="page-21"', result.read_text(encoding="utf-8"))
@@ -65,7 +68,7 @@ class ConversionTests(unittest.TestCase):
             writer = PdfWriter()
             writer.add_blank_page(width=600, height=800)
             writer.write(source)
-            with patch("requests.Session.request", side_effect=[FakeResponse({"job_id": "test"}), FakeResponse({"status": "partially_completed"})]):
+            with patch("backend.pdf_to_html.parse_request", side_effect=[{"job_id": "test"}, {"status": "partially_completed"}]):
                 with self.assertRaisesRegex(RuntimeError, "partially_completed"):
                     pdf_to_html(source, api_key="test-key", cache_dir=Path(directory) / "cache")
             self.assertFalse(source.with_suffix(".html").exists())
@@ -92,7 +95,7 @@ class ConversionTests(unittest.TestCase):
                 writer.add_blank_page(width=number, height=800)
             writer.write(source)
             options = {"api_key": "test-key", "cache_dir": Path(directory) / "cache"}
-            with patch("requests.Session.request", autospec=True, side_effect=request):
+            with patch("backend.pdf_to_html.parse_request", side_effect=lambda *args, **kwargs: request(*args, **kwargs).json()):
                 pdf_to_html(source, n=3, **options)
                 self.assertEqual(submissions, [[1, 2, 3]])
                 pdf_to_html(source, current_page=2, n=3, **options)
@@ -104,7 +107,7 @@ class ConversionTests(unittest.TestCase):
                 self.assertEqual(submissions[-1], [9, 10])
                 result = pdf_to_html(source, current_page=5, n=3, **options)
                 self.assertEqual(submissions[-1], [6, 7, 8])
-            with patch.dict("os.environ", {}, clear=True), patch("requests.Session.request") as remote:
+            with patch.dict("os.environ", {}, clear=True), patch("backend.pdf_to_html.parse_request") as remote:
                 pdf_to_html(source, current_page=2, n=3, cache_dir=options["cache_dir"])
                 remote.assert_not_called()
             self.assertIn("Original 5", result.read_text(encoding="utf-8"))

@@ -35,10 +35,8 @@ try {
       await page.getByRole('button', { name: 'Previous page', exact: true }).last().click()
     }
     const collected = []
-    const counter = await page.locator('.demo-pagination > span').innerText()
-    const count = Number(counter.match(/of (\d+)/)[1])
-    counts.push(count)
-    for (let index = 1; index <= count; index++) {
+    let count = 0
+    for (let index = 1; index <= 200; index++) {
       const result = await page.evaluate(() => {
         const viewport = document.querySelector('.demo-page-viewport')
         const prose = document.querySelector('.demo-prose')
@@ -51,8 +49,12 @@ try {
       })
       assert.ok(result.fits && result.noScroll && result.pageFits, `Overflow at ${width}x${height}, ${size}px, page ${index}`)
       collected.push(result.text)
-      if (index < count) await page.getByRole('button', { name: 'Next page', exact: true }).last().click()
+      count++
+      const next = page.getByRole('button', { name: 'Next page', exact: true }).last()
+      if (await next.isDisabled()) break
+      await next.click()
     }
+    counts.push(count)
     assert.equal(collected.join(''), expected, 'No text may be dropped or duplicated between pages')
     console.log(`${width}x${height}, ${size}px: ${count} pages; no overflow; all text preserved`)
   }

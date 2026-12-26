@@ -3,7 +3,6 @@ import DemoReader, { type Highlight, type HighlightColor } from './DemoReader'
 import { apiRequest, type CloudBook, type CloudHighlight, type CloudNote, type CloudWord, type ParsedPage, type ReaderState, type TextAnchor, type WindowResult } from './apiClient'
 import { cloudBookToBook, type Book } from './libraryStore'
 import { saveReadingSession } from './readingSessions'
-import { previewTranslations } from './wordMeanings'
 import type { ReaderBlock } from './readerPagination'
 
 type Props = { book: Book; token: string; onBack: () => void; onBookChanged: (book: Book) => void }
@@ -143,7 +142,7 @@ export default function PdfReader({ book, token, onBack, onBookChanged }: Props)
 
   const reportRead = async (source: number, anchor?: TextAnchor, visibleEnd?: number, userAdvanced = false) => {
     if (anchor) {
-      const key = `${source}:${anchor.block_id}:${anchor.offset}`
+      const key = `${source}:${anchor.block_id}:${anchor.offset}:${JSON.stringify(anchor.read_until)}`
       if (key !== progressKey.current) {
         progressKey.current = key
         progress.current = { page: source, anchor }
@@ -185,12 +184,12 @@ export default function PdfReader({ book, token, onBack, onBookChanged }: Props)
 
   const readerBook = { ...book, page: initial.book.last_source_page, lastAnchor: initial.book.last_text_anchor,
     textSize: initial.book.text_size ?? initial.book.last_text_anchor?.font_size ?? book.textSize ?? 19 }
-  return <DemoReader book={readerBook} blocks={blocks} onBack={onBack} onRead={reportRead}
+  return <DemoReader book={readerBook} token={token} blocks={blocks} onBack={onBack} onRead={reportRead}
     onSaveReadingSession={(session) => saveReadingSession(token, session)}
     initialNotes={initial.notes.map((note) => ({ id: note.id, page: note.source_page, text: note.content, createdAt: note.created_at }))}
     initialHighlights={savedHighlights} initialWords={initial.words.map((item) => ({
       id: item.id, word: item.word, meaning: item.meaning, page: item.source_page ?? readerBook.page,
-      translations: previewTranslations(item.word),
+      translations: {},
     }))}
     onCreateWord={async (meaning, request) => {
       const row = await apiRequest<CloudWord>(`/books/${book.id}/words`, token, {
@@ -199,6 +198,7 @@ export default function PdfReader({ book, token, onBack, onBookChanged }: Props)
       })
       return { ...meaning, id: row.id, word: row.word, meaning: row.meaning, page: row.source_page }
     }}
+    onDeleteWord={(id) => apiRequest<void>(`/words/${id}`, token, { method: 'DELETE' })}
     hasMore={contiguous.length < book.pageCount} loadingMessage={busy ? 'Loading and saving more PDF pages…' : undefined}
     loadingError={error} onRetry={() => { persistProgress(); ensureWindow(lastWindow.current, true) }}
     onLoadMore={() => ensureWindow(Math.min(book.pageCount, contiguous.length + 1))}

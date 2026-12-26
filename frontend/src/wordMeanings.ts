@@ -1,3 +1,5 @@
+import { authenticatedReaderRequest } from './apiClient'
+
 export const explanationLanguages = [
   { code: 'hi', name: 'Hindi', native: 'हिन्दी' },
   { code: 'bn', name: 'Bengali', native: 'বাংলা' },
@@ -21,7 +23,7 @@ export type WordMeaning = {
 }
 
 export type SavedWord = WordMeaning & { id?: string; page: number }
-export type WordLookupRequest = { word: string; page: number; context?: string }
+export type WordLookupRequest = { word: string; page: number; context?: string; language?: ExplanationLanguage }
 export type WordLookup = (request: WordLookupRequest, signal: AbortSignal) => Promise<WordMeaning | null>
 
 const previewDefinitions: Record<string, Omit<WordMeaning, 'word'>> = {
@@ -79,11 +81,22 @@ export function previewTranslations(word: string): WordMeaning['translations'] {
   return Object.hasOwn(previewDefinitions, key) ? previewDefinitions[key].translations : {}
 }
 
-// Replace this provider with an API adapter that returns the same WordMeaning shape.
-export const lookupWord: WordLookup = async ({ word }, signal) => {
+export async function lookupWord({ word, context, language = defaultExplanationLanguage }: WordLookupRequest, signal: AbortSignal, token?: string): Promise<WordMeaning> {
   signal.throwIfAborted()
-  const key = normalizeWord(word)
-  return Object.hasOwn(previewDefinitions, key) ? { word: key, ...previewDefinitions[key] } : null
+  return authenticatedReaderRequest<WordMeaning>('/reader/word-meaning',
+    { word: normalizeWord(word), context: context?.slice(0, 3000) ?? '', language }, signal, token)
+}
+
+export function translateSavedWord(id: string, language: ExplanationLanguage, signal: AbortSignal, token?: string) {
+  return authenticatedReaderRequest<WordMeaning>(`/words/${id}/translation`, { language }, signal, token)
+}
+
+export function surroundingSentence(text: string, start: number, end: number): string {
+  const segments = [...new Intl.Segmenter(undefined, { granularity: 'sentence' }).segment(text)]
+  const matching = segments.filter((item) => item.index < end && item.index + item.segment.length > start)
+  const sentence = matching.map((item) => item.segment).join('').trim()
+  if (sentence.length <= 3000) return sentence
+  return text.slice(Math.max(0, start - 1000), Math.min(text.length, Math.max(end, start + 2000))).slice(0, 3000).trim()
 }
 
 export function readPreviewWords(bookId: string): SavedWord[] {

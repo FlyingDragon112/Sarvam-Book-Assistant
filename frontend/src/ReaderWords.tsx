@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
-  defaultExplanationLanguage, explanationLanguages, lookupWord,
+  defaultExplanationLanguage, explanationLanguages, lookupWord, translateSavedWord,
   type ExplanationLanguage, type SavedWord, type WordLookupRequest, type WordMeaning,
 } from './wordMeanings'
 import './ReaderWords.css'
@@ -14,6 +14,7 @@ function LanguageOptions({ languages = explanationLanguages }: { languages?: Rea
 }
 
 type DialogProps = {
+  token?: string
   request: WordLookupRequest
   existing?: SavedWord
   onClose: () => void
@@ -21,15 +22,17 @@ type DialogProps = {
   onSave: (meaning: WordMeaning, request: WordLookupRequest) => Promise<void>
 }
 
-export function WordMeaningDialog({ request, existing, onClose, onPronounce, onSave }: DialogProps) {
+export function WordMeaningDialog({ request, existing, onClose, onPronounce, onSave, token }: DialogProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [language, setLanguage] = useState<ExplanationLanguage>(defaultExplanationLanguage)
+  const [translationRequested, setTranslationRequested] = useState(!existing)
   const [result, setResult] = useState<WordMeaning | null>(null)
   const [loading, setLoading] = useState(!existing)
   const [lookupError, setLookupError] = useState('')
+  const [lookupAttempt, setLookupAttempt] = useState(0)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
-  const entry = existing ?? result
+  const entry = result ?? existing
   const translation = entry?.translations[language]
   const currentLanguage = explanationLanguages.find(({ code }) => code === language)
   const moreLanguages = explanationLanguages.slice(5)
@@ -41,17 +44,28 @@ export function WordMeaningDialog({ request, existing, onClose, onPronounce, onS
   }, [])
 
   useEffect(() => {
-    if (existing) return
+    if (existing && !translationRequested) return
+    if (existing?.translations[language]) return
     const controller = new AbortController()
-    void lookupWord(request, controller.signal).then((meaning) => {
-      if (!controller.signal.aborted) setResult(meaning)
-    }).catch(() => {
-      if (!controller.signal.aborted) setLookupError('Couldn’t look up this word. Try again.')
+    const lookup = existing?.id
+      ? translateSavedWord(existing.id, language, controller.signal, token)
+      : lookupWord({ ...request, language }, controller.signal, token)
+    void lookup.then((meaning) => {
+      if (!controller.signal.aborted) setResult((previous) => ({ ...meaning, meaning: existing?.meaning ?? meaning.meaning,
+        translations: { ...existing?.translations, ...previous?.translations, ...meaning.translations } }))
+    }).catch((error) => {
+      if (!controller.signal.aborted) setLookupError(error instanceof Error ? error.message : 'Couldn’t look up this word. Try again.')
     }).finally(() => {
       if (!controller.signal.aborted) setLoading(false)
     })
     return () => controller.abort()
-  }, [request, existing])
+  }, [request, existing, language, token, lookupAttempt, translationRequested])
+
+  function changeLanguage(next: ExplanationLanguage) {
+    setTranslationRequested(true)
+    setLanguage(next)
+    setLookupError('')
+  }
 
   async function saveWord() {
     if (!entry || existing || saving) return
@@ -79,7 +93,7 @@ export function WordMeaningDialog({ request, existing, onClose, onPronounce, onS
       </header>
       {loading && <p role="status">Looking up the meaning…</p>}
       {lookupError && <p role="alert">{lookupError}</p>}
-      {!loading && !entry && !lookupError && <p>No sample meaning for this word. Try astrolabe, vellum, or spindle.</p>}
+      {lookupError && <button type="button" className="demo-pill" onClick={() => { setLookupError(''); setLoading(true); setLookupAttempt((attempt) => attempt + 1) }}>Retry</button>}
       {entry && <>
         <p className="reader-word-definition">{entry.meaning}</p>
         <div className="reader-language-picker" role="group" aria-label="Explain in">
@@ -87,11 +101,11 @@ export function WordMeaningDialog({ request, existing, onClose, onPronounce, onS
           <div className="reader-language-options">
             {explanationLanguages.slice(0, 5).map(({ code, name, native }) => (
               <button key={code} type="button" lang={code} aria-label={name} aria-pressed={language === code}
-                onClick={() => setLanguage(code)}>{native}</button>
+                onClick={() => changeLanguage(code)}>{native}</button>
             ))}
             <select aria-label="More explanation languages"
               value={moreLanguages.some(({ code }) => code === language) ? language : ''}
-              onChange={(event) => setLanguage(event.target.value as ExplanationLanguage)}>
+              onChange={(event) => changeLanguage(event.target.value as ExplanationLanguage)}>
               <option value="" disabled>More</option>
               <LanguageOptions languages={moreLanguages} />
             </select>
@@ -104,10 +118,12 @@ export function WordMeaningDialog({ request, existing, onClose, onPronounce, onS
               <p>{translation.explanation}</p>
               {translation.example && <p className="reader-word-example">{translation.example}</p>}
             </div>
-          ) : <p>A sample explanation in {currentLanguage?.name} is unavailable.</p>}
+          ) : existing && !translationRequested ? (
+            <button type="button" className="demo-pill" onClick={() => setTranslationRequested(true)}>Translate to {currentLanguage?.name}</button>
+          ) : <p>{lookupError ? 'Explanation unavailable.' : `Looking up the meaning in ${currentLanguage?.name}…`}</p>}
         </section>
         <footer className="reader-word-footer">
-          <span>Sample dictionary</span>
+          <span>Sarvam 105B</span>
           <button type="button" className="demo-primary" disabled={saving || Boolean(existing)}
             onClick={() => void saveWord()}>{existing ? 'Word saved' : saving ? 'Saving…' : 'Save word'}</button>
         </footer>
@@ -117,13 +133,16 @@ export function WordMeaningDialog({ request, existing, onClose, onPronounce, onS
   )
 }
 
-export function SavedWordsPanel({ words, onLookup, onPronounce, onPage }: {
+export function SavedWordsPanel({ words, onLookup, onPronounce, onPage, onDelete }: {
+  onDelete: (word: SavedWord) => Promise<void>
   words: SavedWord[]
   onLookup: (word: string) => void
   onPronounce: (word: string) => void
   onPage: (page: number) => void
 }) {
   const [query, setQuery] = useState('')
+  const [deleting, setDeleting] = useState<string | null>(null)
+  const [deleteError, setDeleteError] = useState('')
   const [language, setLanguage] = useState<ExplanationLanguage>(defaultExplanationLanguage)
   const languageName = explanationLanguages.find(({ code }) => code === language)?.name
 
@@ -132,8 +151,18 @@ export function SavedWordsPanel({ words, onLookup, onPronounce, onPage }: {
     if (query.trim()) onLookup(query)
   }
 
+  async function remove(word: SavedWord) {
+    if (deleting !== null) return
+    setDeleting(word.id ?? word.word)
+    setDeleteError('')
+    try { await onDelete(word) }
+    catch { setDeleteError('Couldn’t delete this word. Please try again.') }
+    finally { setDeleting(null) }
+  }
+
   return (
     <div className="reader-saved-words">
+      {deleteError && <p role="alert">{deleteError}</p>}
       <form className="reader-word-search" onSubmit={submit}>
         <input type="search" aria-label="Look up a word" placeholder="Look up a word" value={query} maxLength={200}
           onChange={(event) => setQuery(event.target.value)} />
@@ -159,7 +188,11 @@ export function SavedWordsPanel({ words, onLookup, onPronounce, onPage }: {
                 <h3>{word.word}</h3>
                 <button type="button" className="reader-word-icon" aria-label={`Pronounce ${word.word}`} onClick={() => onPronounce(word.word)}><SpeakerIcon /></button>
               </div>
-              <button type="button" className="reader-word-page" onClick={() => onPage(word.page)}>Page {word.page}</button>
+              <div>
+                <button type="button" className="reader-word-page" onClick={() => onPage(word.page)}>Page {word.page}</button>
+                <button type="button" className="reader-word-icon" aria-label={`Delete ${word.word}`}
+                  title="Delete word" disabled={deleting !== null} onClick={() => void remove(word)}>×</button>
+              </div>
             </header>
             <p>{word.meaning}</p>
             {translation && <span className="reader-word-badge">{languageName} · <span lang={language}>{translation.term}</span></span>}
