@@ -6,7 +6,7 @@ import { acceptAuthSession, apiOrigin, apiRequest, ApiError, completeSessionOnbo
 import './App.css'
 
 type Feedback = { text: string; error?: boolean }
-type Account = { userId: string; accessToken: string; needsOnboarding: boolean; expiresAt: number }
+type Account = { userId: string; email?: string; accessToken: string; needsOnboarding: boolean; expiresAt: number }
 
 const features = [
   { title: 'Listen', description: 'Turn pages into audio', color: 'coral', icon: 'headphones' },
@@ -147,7 +147,7 @@ function AuthPage({ onAuthenticated }: { onAuthenticated: (result: AuthResult) =
 
 function App() {
   const preview = import.meta.env.DEV ? new URLSearchParams(window.location.search).get('preview') : null
-  const isPreview = preview === 'onboarding' || preview === 'library'
+  const isPreview = preview === 'onboarding' || preview === 'library' || preview === 'profile'
   const [account, setAccount] = useState<Account | null>(null)
   const [restoring, setRestoring] = useState(!isPreview)
   const [restoreError, setRestoreError] = useState('')
@@ -161,7 +161,7 @@ function App() {
     let cancelled = false
     const unsubscribe = subscribeAuthSession((result) => {
       if (cancelled) return
-      setAccount(result ? { userId: result.user.id, accessToken: result.session.access_token,
+      setAccount(result ? { userId: result.user.id, email: result.user.email, accessToken: result.session.access_token,
         needsOnboarding: result.onboarding_required !== false,
         expiresAt: result.session.expires_at ?? Math.floor(Date.now() / 1000) + 3600 } : null)
       setOnboardingComplete(false)
@@ -241,10 +241,10 @@ function App() {
     }}>Retry</button>}
   </main>
 
-  if (onboardingComplete || account?.needsOnboarding === false || preview === 'library') {
-    const owner = account ? `account:${account.userId}` : 'preview'
-    return <Library key={owner} owner={owner} name={name} accessToken={account?.accessToken}
-      onSignOut={account ? logoutAuthSession : undefined} />
+  if (onboardingComplete || account?.needsOnboarding === false || preview === 'library' || preview === 'profile') {
+    const owner = account ? `account:${account.userId}` : preview === 'profile' ? 'profile-preview' : 'preview'
+    return <Library key={owner} owner={owner} name={name} email={account?.email} accessToken={account?.accessToken}
+      profilePreview={preview === 'profile'} onSignOut={account ? logoutAuthSession : undefined} />
   }
 
   if (account || isOnboardingPreview) return <Onboarding onComplete={saveOnboarding} />

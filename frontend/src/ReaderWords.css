@@ -1,0 +1,230 @@
+.reader-word-dialog {
+  width: min(400px, calc(100vw - 26px));
+  max-height: calc(100dvh - 26px);
+  padding: 14px;
+  overflow: auto;
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  background: var(--reader-paper);
+  color: var(--reader-text);
+  box-shadow: 2px 2px var(--ink);
+}
+
+.reader-word-dialog[open],
+.reader-saved-words {
+  display: grid;
+  gap: 10px;
+}
+
+.reader-word-dialog::backdrop {
+  background: #23213a24;
+}
+
+.reader-word-heading,
+.reader-word-heading > div,
+.reader-word-footer,
+.reader-saved-word header,
+.reader-saved-word header > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.reader-word-heading h2 {
+  font: 700 24px/30px var(--display-font);
+  overflow-wrap: anywhere;
+}
+
+.reader-word-icon,
+.reader-word-close,
+.reader-word-page {
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+}
+
+.reader-word-icon,
+.reader-word-close {
+  display: grid;
+  flex: 0 0 30px;
+  min-height: 30px;
+  place-items: center;
+  padding: 0;
+}
+
+.reader-word-icon:hover,
+.reader-word-close:hover {
+  background: var(--reader-bg);
+}
+
+.reader-word-icon svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: #0f766e;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.reader-word-close {
+  font-size: 22px;
+}
+
+.reader-word-definition,
+.reader-word-translation p,
+.reader-saved-word p,
+.reader-word-empty {
+  font: 14px/20px Inter, system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+
+.reader-language-picker {
+  display: grid;
+  gap: 4px;
+}
+
+.reader-language-picker > span,
+.reader-word-display-language,
+.reader-word-footer > span {
+  color: var(--reader-muted);
+  font-size: 13px;
+}
+
+.reader-language-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.reader-language-options button,
+.reader-language-options select,
+.reader-word-display-language select {
+  max-width: 100%;
+  min-height: 28px;
+  padding: 2px 8px;
+  border: 1px solid var(--reader-line);
+  border-radius: 999px;
+  background: var(--reader-bg);
+  color: var(--reader-text);
+  font: 13px/18px Inter, system-ui, sans-serif;
+}
+
+.reader-language-options button[aria-pressed='true'] {
+  border-color: #0f766e;
+  background: #0f766e;
+  color: white;
+}
+
+.reader-word-translation {
+  display: grid;
+  gap: 5px;
+  padding: 10px;
+  border: 1px solid var(--reader-line);
+  border-radius: 8px;
+  background: #eff8f6;
+}
+
+.reader-word-translation h3 {
+  margin: 0;
+  color: #0f766e;
+  font: 12px/18px Silkscreen, monospace;
+  text-transform: uppercase;
+}
+
+.reader-word-example {
+  margin-top: 4px;
+  color: var(--reader-muted);
+}
+
+.reader-word-footer .demo-primary {
+  padding-block: 5px;
+}
+
+.reader-word-search {
+  display: flex;
+  align-items: center;
+  padding: 2px 5px 2px 10px;
+  border: 1px solid var(--reader-line);
+  border-radius: 8px;
+  background: var(--reader-bg);
+}
+
+.reader-word-search input {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  font-size: 14px;
+}
+
+.reader-word-empty,
+.reader-saved-word p {
+  color: var(--reader-muted);
+}
+
+.reader-word-display-language {
+  display: grid;
+  gap: 4px;
+}
+
+.reader-word-display-language select {
+  width: fit-content;
+}
+
+.reader-saved-word {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  padding: 10px 13px 12px;
+  border: 1px solid var(--reader-line);
+  border-radius: 8px;
+  background: var(--reader-bg);
+}
+
+.reader-saved-word h3 {
+  margin: 0;
+  font: 700 16px/22px var(--display-font);
+  text-transform: capitalize;
+  overflow-wrap: anywhere;
+}
+
+.reader-saved-word .reader-word-page {
+  flex-shrink: 0;
+  padding: 4px;
+  color: #0f766e;
+  font: 12px/16px Silkscreen, monospace;
+  text-transform: uppercase;
+}
+
+.reader-saved-word .reader-word-page:hover {
+  text-decoration: underline;
+}
+
+.reader-word-badge {
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #e6f4f2;
+  color: #0a4f4a;
+  font: 12px/18px Inter, system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+
+.demo-reader-dark .reader-word-translation {
+  background: #173535;
+}
+
+.demo-reader-dark .reader-word-translation h3,
+.demo-reader-dark .reader-saved-word .reader-word-page {
+  color: #a4e2d8;
+}
+
+.demo-reader-dark .reader-word-icon svg {
+  stroke: #a4e2d8;
+}

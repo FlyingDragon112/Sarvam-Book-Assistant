@@ -354,8 +354,7 @@
   opacity: 0.55;
 }
 
-.streak-card,
-.library-profile {
+.streak-card {
   display: grid;
   align-content: start;
   gap: 14px;

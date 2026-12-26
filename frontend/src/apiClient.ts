@@ -113,7 +113,8 @@ export type ParsedPage = {
   page_content: { blocks: { block_id: string; text: string; layout_tag?: string; reading_order?: number }[] } | null
   error?: string | null
 }
-export type CloudNote = { id: string; source_page: number; content: string }
+export type CloudNote = { id: string; source_page: number; content: string; created_at?: string }
 export type CloudHighlight = { id: string; source_page: number; selected_text: string; color: string; text_anchor: { block_id: string; start: number; end: number } }
-export type ReaderState = { book: CloudBook; pages: ParsedPage[]; notes: CloudNote[]; highlights: CloudHighlight[]; words: { word: string; meaning: string }[] }
+export type CloudWord = { id: string; source_page: number; word: string; meaning: string }
+export type ReaderState = { book: CloudBook; pages: ParsedPage[]; notes: CloudNote[]; highlights: CloudHighlight[]; words: CloudWord[] }
 export type WindowResult = { ready: boolean; first_page: number; last_page: number; pages: ParsedPage[] }
