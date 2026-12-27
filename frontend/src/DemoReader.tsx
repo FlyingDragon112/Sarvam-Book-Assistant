@@ -4,6 +4,7 @@ import type { Book } from './libraryStore'
 import type { ReadCursor, TextAnchor } from './apiClient'
 import ReaderChat from './ReaderChat'
 import MisoNotebook from './MisoNotebook'
+import { useReadingPet } from './petContext'
 import { furthestReadCursor } from './readingProgress'
 import ReaderNotesComposer from './ReaderNotesComposer'
 import ReaderAudioBar, { type ReaderAudioController } from './ReaderAudioBar'
@@ -81,6 +82,7 @@ function noteTimestamp(value: string) {
 export default function DemoReader({ book, onBack, onRead, onSaveNote, blocks = demoBlocks,
   initialNotes, initialHighlights, initialWords, onCreateWord, onDeleteWord, onCreateNote, onDeleteNote,
   onCreateHighlight, onDeleteHighlight, onLoadMore, hasMore = false, loadingMessage, loadingError, onRetry, onTextSizeChange, audio, onSaveReadingSession, token }: Props) {
+  const { pet } = useReadingPet()
   const [anchor, setAnchor] = useState(() => {
     const saved = book.lastAnchor?.block_id ? blocks.find((block) => block.anchorId === book.lastAnchor?.block_id) : undefined
     const block = saved ?? blocks.find((item) => item.sourcePage >= book.page) ?? blocks[0]
@@ -557,7 +559,7 @@ export default function DemoReader({ book, onBack, onRead, onSaveNote, blocks = 
         {!focus && <aside className={`demo-sidebar${showNotebook ? ' demo-sidebar-open' : ''}`} aria-label="Reading notebook">
           <div className="demo-tabs" role="tablist" aria-label="Notebook sections">
             {(['Miso', 'Notes', 'Highlights', 'Words'] as const).map((label) => <button key={label} role="tab" id={`demo-tab-${label}`} aria-controls="demo-notebook-panel" aria-selected={tab === label} onClick={() => setTab(label)}>
-              {label}{label !== 'Miso' && ` (${label === 'Notes' ? notes.length : label === 'Highlights' ? highlights.length : words.length})`}
+              {label === 'Miso' ? pet.name : label}{label !== 'Miso' && ` (${label === 'Notes' ? notes.length : label === 'Highlights' ? highlights.length : words.length})`}
             </button>)}
           </div>
           <div id="demo-notebook-panel" className={`demo-notebook-list${tab === 'Miso' ? ' reader-miso-panel' : ' reader-notebook-with-miso'}`} role="tabpanel" aria-labelledby={`demo-tab-${tab}`}>

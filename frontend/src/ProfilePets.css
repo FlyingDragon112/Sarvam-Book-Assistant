@@ -1,0 +1,91 @@
+.profile-pets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+}
+
+.profile-pet-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.profile-pet-option {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 4px 6px 12px;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  background: #fff9eb;
+  color: var(--ink);
+  font: inherit;
+  text-align: center;
+}
+
+.profile-pet-option[aria-pressed='true'] {
+  background: #e6f4f2;
+  box-shadow: 3px 3px var(--ink);
+}
+
+button.profile-pet-option { cursor: pointer; }
+button.profile-pet-option:hover { border-color: #0f766e; }
+.profile-pet-locked { background: #f4eef9; }
+.profile-pet-option:focus-visible { outline: 2px solid #0f766e; outline-offset: 3px; }
+.profile-pet-option strong { font: 700 17px/1.2 var(--display-font); }
+.profile-pet-option > span:last-child { color: var(--muted); font-size: 12px; }
+
+.profile-pet-portrait {
+  display: grid;
+  justify-content: center;
+  width: 100%;
+  overflow: hidden;
+}
+
+.profile-pet-portrait img { display: block; image-rendering: pixelated; }
+
+.profile-pet-accessories h3 { margin: 0; font: 700 18px/26px var(--display-font); }
+.profile-pet-accessories ul { display: grid; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+.profile-pet-accessories li {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  padding: 8px;
+  border: 1px solid var(--ink);
+  border-radius: 8px;
+}
+.profile-pet-accessories li strong { display: block; font-size: 14px; }
+.profile-pet-accessories li small { color: var(--muted); font-size: 12px; }
+.profile-pet-item {
+  width: 32px;
+  height: 32px;
+  background: url('./assets/pet-accessories.png') no-repeat 0 0 / 96px 32px;
+  image-rendering: pixelated;
+}
+.profile-pet-item-1 { background-position-x: -32px; }
+.profile-pet-item-2 { background-position-x: -64px; }
+.profile-pet-unlock { color: var(--muted); font-size: 11px; white-space: nowrap; }
+button.profile-pet-equip {
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--ink);
+  border-radius: 6px;
+  background: #fff9eb;
+  color: var(--ink);
+  font: 700 12px/1.2 var(--display-font);
+  cursor: pointer;
+}
+button.profile-pet-equip[aria-pressed='true'] { background: #e6f4f2; color: #0f615a; }
+button.profile-pet-equip:hover { border-color: #0f766e; }
+button.profile-pet-equip:focus-visible { outline: 2px solid #0f766e; outline-offset: 2px; }
+
+@media (max-width: 740px) {
+  .profile-pets { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 390px) {
+  .profile-pet-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
