@@ -3,10 +3,10 @@ import Brand from './Brand'
 import './Onboarding.css'
 
 const steps = [
-  { title: 'Hi! What should we call you?', description: '', feedback: 'Nice to meet you!' },
-  { title: 'Which language feels like home?', description: "We'll use it to explain words and recap your books.", feedback: 'बढ़िया! (Great choice!)' },
-  { title: 'What brings you here?', description: 'Pick as many as you like.', feedback: "Great goals. We'll help you get there." },
-  { title: 'How often do you want to read?', description: 'Start small. You can change this later.', feedback: 'Your first streak starts today!' },
+  { illustration: 'name', title: 'Hi! What should we call you?', description: '', feedback: 'Nice to meet you!' },
+  { illustration: 'language', title: 'Which language feels like home?', description: "We'll use it to explain words and recap your books.", feedback: 'बढ़िया! (Great choice!)' },
+  { illustration: 'goals', title: 'What brings you here?', description: 'Pick as many as you like.', feedback: "Great goals. We'll help you get there." },
+  { illustration: 'frequency', title: 'How often do you want to read?', description: 'Start small. You can change this later.', feedback: 'Your first streak starts today!' },
 ]
 
 const languages = [
@@ -97,10 +97,7 @@ export default function Onboarding({ onComplete }: { onComplete: (answers: Onboa
       </header>
 
       <main className="onboarding-main">
-        <div className="illustration-placeholder">
-          <span aria-hidden="true">▧</span>
-          Illustration
-        </div>
+        <div className="onboarding-illustration" data-illustration={question.illustration} aria-hidden="true" />
 
         <form className="onboarding-form" onSubmit={continueOnboarding} aria-labelledby="onboarding-title">
           <div className="onboarding-question">

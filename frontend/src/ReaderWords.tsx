@@ -1,3 +1,4 @@
+import MisoNotebook from './MisoNotebook'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   defaultExplanationLanguage, explanationLanguages, lookupWord, translateSavedWord,
@@ -133,7 +134,8 @@ export function WordMeaningDialog({ request, existing, onClose, onPronounce, onS
   )
 }
 
-export function SavedWordsPanel({ words, onLookup, onPronounce, onPage, onDelete }: {
+export function SavedWordsPanel({ words, onLookup, onPronounce, onPage, onDelete, happy }: {
+  happy: boolean
   onDelete: (word: SavedWord) => Promise<void>
   words: SavedWord[]
   onLookup: (word: string) => void
@@ -160,45 +162,49 @@ export function SavedWordsPanel({ words, onLookup, onPronounce, onPage, onDelete
     finally { setDeleting(null) }
   }
 
+  const lookupForm = (
+    <form className="reader-word-search" onSubmit={submit}>
+      <input type="search" aria-label="Look up a word" placeholder="Look up a word" value={query} maxLength={200}
+        onChange={(event) => setQuery(event.target.value)} />
+      <button type="submit" className="reader-word-icon" aria-label="Look up" disabled={!query.trim()}>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6" /><path d="m15 15 5 5" /></svg>
+      </button>
+    </form>
+  )
+
   return (
-    <div className="reader-saved-words">
-      {deleteError && <p role="alert">{deleteError}</p>}
-      <form className="reader-word-search" onSubmit={submit}>
-        <input type="search" aria-label="Look up a word" placeholder="Look up a word" value={query} maxLength={200}
-          onChange={(event) => setQuery(event.target.value)} />
-        <button type="submit" className="reader-word-icon" aria-label="Look up" disabled={!query.trim()}>
-          <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6" /><path d="m15 15 5 5" /></svg>
-        </button>
-      </form>
-      {words.length === 0 && <p className="reader-word-empty">Look up a word or select one in the book to save it here.</p>}
-      {words.length > 0 && (
-        <label className="reader-word-display-language">
-          Explanation language
-          <select aria-label="Explanation language" value={language} onChange={(event) => setLanguage(event.target.value as ExplanationLanguage)}>
-            <LanguageOptions />
-          </select>
-        </label>
-      )}
-      {words.map((word) => {
-        const translation = word.translations[language]
-        return (
-          <article className="reader-saved-word" key={word.id ?? word.word}>
-            <header>
-              <div>
-                <h3>{word.word}</h3>
-                <button type="button" className="reader-word-icon" aria-label={`Pronounce ${word.word}`} onClick={() => onPronounce(word.word)}><SpeakerIcon /></button>
-              </div>
-              <div>
-                <button type="button" className="reader-word-page" onClick={() => onPage(word.page)}>Page {word.page}</button>
-                <button type="button" className="reader-word-icon" aria-label={`Delete ${word.word}`}
-                  title="Delete word" disabled={deleting !== null} onClick={() => void remove(word)}>×</button>
-              </div>
-            </header>
-            <p>{word.meaning}</p>
-            {translation && <span className="reader-word-badge">{languageName} · <span lang={language}>{translation.term}</span></span>}
-          </article>
-        )
-      })}
-    </div>
+    <MisoNotebook tab="Words" hasItems={words.length > 0} happy={happy} footer={lookupForm}>
+      <div className="reader-saved-words">
+        {deleteError && <p role="alert">{deleteError}</p>}
+        {words.length > 0 && (
+          <label className="reader-word-display-language">
+            Explanation language
+            <select aria-label="Explanation language" value={language} onChange={(event) => setLanguage(event.target.value as ExplanationLanguage)}>
+              <LanguageOptions />
+            </select>
+          </label>
+        )}
+        {words.map((word) => {
+          const translation = word.translations[language]
+          return (
+            <article className="reader-saved-word" key={word.id ?? word.word}>
+              <header>
+                <div>
+                  <h3>{word.word}</h3>
+                  <button type="button" className="reader-word-icon" aria-label={`Pronounce ${word.word}`} onClick={() => onPronounce(word.word)}><SpeakerIcon /></button>
+                </div>
+                <div>
+                  <button type="button" className="reader-word-page" onClick={() => onPage(word.page)}>Page {word.page}</button>
+                  <button type="button" className="reader-word-icon" aria-label={`Delete ${word.word}`}
+                    title="Delete word" disabled={deleting !== null} onClick={() => void remove(word)}>×</button>
+                </div>
+              </header>
+              <p>{word.meaning}</p>
+              {translation && <span className="reader-word-badge">{languageName} · <span lang={language}>{translation.term}</span></span>}
+            </article>
+          )
+        })}
+      </div>
+    </MisoNotebook>
   )
 }
