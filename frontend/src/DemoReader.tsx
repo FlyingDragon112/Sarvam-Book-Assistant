@@ -3,6 +3,8 @@ import { lineHeights, paginateReader, readerBlocks as demoBlocks, type ReaderBlo
 import type { Book } from './libraryStore'
 import type { ReadCursor, TextAnchor } from './apiClient'
 import ReaderChat from './ReaderChat'
+import BookReviewDialog from './BookReviewDialog'
+import type { BookReviewDraft } from './bookReviews'
 import MisoNotebook from './MisoNotebook'
 import { useReadingPet } from './petContext'
 import { furthestReadCursor } from './readingProgress'
@@ -39,6 +41,8 @@ type Props = {
   onTextSizeChange?: (size: number) => void
   audio?: ReaderAudioController
   onSaveReadingSession?: (session: ReadingSession) => Promise<void>
+  onFinishBook?: () => Promise<void>
+  onSaveReview?: (review: BookReviewDraft) => Promise<void>
 }
 const highlightColors = ['green', 'yellow', 'purple', 'red'] as const
 export type HighlightColor = (typeof highlightColors)[number]
@@ -81,7 +85,7 @@ function noteTimestamp(value: string) {
 
 export default function DemoReader({ book, onBack, onRead, onSaveNote, blocks = demoBlocks,
   initialNotes, initialHighlights, initialWords, onCreateWord, onDeleteWord, onCreateNote, onDeleteNote,
-  onCreateHighlight, onDeleteHighlight, onLoadMore, hasMore = false, loadingMessage, loadingError, onRetry, onTextSizeChange, audio, onSaveReadingSession, token }: Props) {
+  onCreateHighlight, onDeleteHighlight, onLoadMore, hasMore = false, loadingMessage, loadingError, onRetry, onTextSizeChange, audio, onSaveReadingSession, onFinishBook, onSaveReview, token }: Props) {
   const { pet } = useReadingPet()
   const [anchor, setAnchor] = useState(() => {
     const saved = book.lastAnchor?.block_id ? blocks.find((block) => block.anchorId === book.lastAnchor?.block_id) : undefined
@@ -111,6 +115,9 @@ export default function DemoReader({ book, onBack, onRead, onSaveNote, blocks = 
   const [selection, setSelection] = useState<TextSelection | null>(null)
   const [showNotebook, setShowNotebook] = useState(false)
   const [showAudio, setShowAudio] = useState(false)
+  const [finishingBook, setFinishingBook] = useState(false)
+  const [reviewOpen, setReviewOpen] = useState(false)
+  const [bookFinished, setBookFinished] = useState(book.finished)
   const viewport = useRef<HTMLDivElement>(null)
   const article = useRef<HTMLElement>(null)
   const paper = useRef<HTMLElement>(null)
@@ -131,6 +138,8 @@ export default function DemoReader({ book, onBack, onRead, onSaveNote, blocks = 
   const followingPage = pages.findIndex((item) => item.fragments.some((fragment) => fragment.id > anchor.blockId))
   const pageIndex = exactPage >= 0 ? exactPage : followingPage >= 0 ? followingPage : Math.max(0, pages.length - 1)
   const visiblePage = pages[pageIndex]
+  const atBookEnd = Boolean(visiblePage && !hasMore && pageIndex === pages.length - 1
+    && visiblePage.fragments.at(-1)?.sourcePage === book.pageCount)
   const page = visiblePage?.fragments.find((fragment) => !fragment.heading)?.sourcePage ?? book.page
   const displayPage = pageIndex + 1
   const notePage = noteSourcePage ?? page
@@ -195,6 +204,24 @@ export default function DemoReader({ book, onBack, onRead, onSaveNote, blocks = 
   function leaveReader() {
     timer.finish(false)
     onBack()
+  }
+
+  async function finishBook() {
+    if (finishingBook || !atBookEnd || !onFinishBook) return
+    setFinishingBook(true)
+    try {
+      if (!bookFinished) {
+        await onFinishBook()
+        setBookFinished(true)
+        timer.finish(false)
+        setShowAudio(false)
+      }
+      setReviewOpen(true)
+    } catch (cause) {
+      setNotice(cause instanceof Error ? cause.message : 'Could not finish the book. Please try again.')
+    } finally {
+      setFinishingBook(false)
+    }
   }
 
   function navigate(next: number) {
@@ -553,6 +580,10 @@ export default function DemoReader({ book, onBack, onRead, onSaveNote, blocks = 
               <span aria-live="polite">Page {page} of {book.pageCount}</span>
               <progress aria-label="Book progress" value={page} max={book.pageCount || 1} />
             </div>
+            {atBookEnd && onFinishBook && <button type="button" className="demo-primary reader-finish-book"
+              disabled={finishingBook} onClick={() => void finishBook()}>
+              {finishingBook ? 'Finishing…' : bookFinished ? 'Review book' : 'Finish Book'}
+            </button>}
           </div>
         </section>
 
@@ -635,7 +666,14 @@ export default function DemoReader({ book, onBack, onRead, onSaveNote, blocks = 
           </div>
         </aside>}
       </main>
-      {timer.summary && <ReadingTimerSummary summary={timer.summary} onBreak={leaveReader} onContinue={timer.dismissSummary} />}
+      {reviewOpen && <BookReviewDialog title={book.title} token={token} page={book.pageCount} onClose={() => setReviewOpen(false)}
+        onSave={async (review) => {
+          if (!onSaveReview) throw new Error('Sign in to save a review.')
+          await onSaveReview(review)
+          setNotice('Review saved to My journal.')
+          return true
+        }} />}
+      {timer.summary && !reviewOpen && <ReadingTimerSummary summary={timer.summary} onBreak={leaveReader} onContinue={timer.dismissSummary} />}
       {wordRequest && <WordMeaningDialog request={wordRequest} token={token}
         existing={words.find(({ word }) => normalizeWord(word) === wordRequest.word)}
         onClose={() => setWordRequest(null)} onPronounce={(word) => speakText(word, 'en')} onSave={saveWord} />}

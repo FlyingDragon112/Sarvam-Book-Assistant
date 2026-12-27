@@ -4,6 +4,7 @@ import { apiRequest, type CloudBook, type CloudHighlight, type CloudNote, type C
 import { cloudBookToBook, dayKey, storageDayKey, type Book } from './libraryStore'
 import { saveReadingSession } from './readingSessions'
 import type { ReaderBlock } from './readerPagination'
+import { saveBookReview } from './bookReviews'
 
 type Props = { book: Book; token: string; onBack: () => void; onBookChanged: (book: Book) => void }
 const readAhead = Math.max(1, Math.min(20, Math.floor(Number(import.meta.env.VITE_READ_AHEAD) || 3)))
@@ -188,6 +189,16 @@ export default function PdfReader({ book, token, onBack, onBookChanged }: Props)
   const readerBook = { ...book, page: initial.book.last_source_page, lastAnchor: initial.book.last_text_anchor,
     textSize: initial.book.text_size ?? initial.book.last_text_anchor?.font_size ?? book.textSize ?? 19 }
   return <DemoReader book={readerBook} token={token} blocks={blocks} onBack={onBack} onRead={reportRead}
+    onSaveReview={async (review) => { await saveBookReview(book.id, token, review) }}
+    onFinishBook={async () => {
+      clearTimeout(progressTimer.current)
+      persistProgress()
+      await saveQueue.current
+      const row = await apiRequest<CloudBook>(`/books/${book.id}`, token, {
+        method: 'PATCH', body: JSON.stringify({ status: 'finished' }),
+      })
+      notifyBook.current(cloudBookToBook(row, book.owner))
+    }}
     onSaveReadingSession={(session) => saveReadingSession(token, session)}
     initialNotes={initial.notes.map((note) => ({ id: note.id, page: note.source_page, text: note.content, createdAt: note.created_at }))}
     initialHighlights={savedHighlights} initialWords={initial.words.map((item) => ({

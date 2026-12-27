@@ -786,7 +786,8 @@ def get_health() -> dict[str, str]:
 
 
 # Database requests always use the caller's token, so Supabase RLS stays active.
-TABLES = {"profiles", "books", "loaded_pages", "reading_sessions", "notes", "highlights", "saved_words"}
+TABLES = {"profiles", "books", "loaded_pages", "reading_sessions", "notes", "highlights", "saved_words", "book_reviews",
+          "social_demo_reviews", "reading_list"}
 
 
 @dataclass(frozen=True)
@@ -939,6 +940,58 @@ class NoteCreate(DatabaseInput):
     content: str = Field(min_length=1, max_length=20000)
     text_anchor: dict | None = None
     selected_text: str | None = Field(default=None, max_length=20000)
+
+
+class BookReviewSave(DatabaseInput):
+    rating: int | None = Field(default=None, ge=1, le=5, strict=True)
+    author: str | None = Field(default=None, max_length=300)
+    content: str = Field(min_length=1, max_length=9000)
+
+
+def save_book_review(user: DatabaseUser, book_id: UUID, details: BookReviewSave) -> dict:
+    book = get_book(user, book_id)
+    content = details.content.strip()
+    if not content:
+        raise HTTPException(422, 'Please write or record a review.')
+    return _require_row(_db_request(user.token, 'book_reviews', 'POST',
+        params={'on_conflict': 'user_id,book_id'},
+        body={**details.model_dump(), 'content': content, 'user_id': user.user_id,
+              'book_id': str(book_id), 'book_title': book['title']},
+        prefer='resolution=merge-duplicates,return=representation'))
+
+
+def list_book_reviews(user: DatabaseUser, limit: int, offset: int) -> list[dict]:
+    return _db_request(user.token, 'book_reviews', params={'user_id': f'eq.{user.user_id}',
+        'order': 'created_at.desc,id', 'limit': limit, 'offset': offset})
+
+
+def list_social_reviews(user: DatabaseUser, limit: int, offset: int, search: str = '', sort: str = 'rating') -> list[dict]:
+    orders = {'rating': 'rating.desc,book_title.asc,id', 'rating-asc': 'rating.asc,book_title.asc,id',
+              'a-z': 'book_title.asc,id', 'z-a': 'book_title.desc,id'}
+    if sort not in orders:
+        raise HTTPException(422, 'Unsupported review sort order.')
+    params = {
+        'select': 'id,book_title,author,rating,content,is_demo,created_at,profile:social_demo_profiles(name,username)',
+        'order': orders[sort], 'limit': limit, 'offset': offset}
+    if search.strip():
+        term = search.strip().replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_').replace('"', '\\"')
+        pattern = f'"%{term}%"'
+        params['or'] = f'(book_title.ilike.{pattern},author.ilike.{pattern})'
+    return _db_request(user.token, 'social_demo_reviews', params=params)
+
+
+def list_reading_list(user: DatabaseUser, limit: int, offset: int) -> list[dict]:
+    return _db_request(user.token, 'reading_list', params={'user_id': f'eq.{user.user_id}',
+        'order': 'created_at.desc,id', 'limit': limit, 'offset': offset})
+
+
+def add_social_book_to_reading_list(user: DatabaseUser, review_id: UUID) -> dict:
+    review = _require_row(_db_request(user.token, 'social_demo_reviews', params={
+        'id': f'eq.{review_id}', 'select': 'id,book_title,author', 'limit': 1}))
+    return _require_row(_db_request(user.token, 'reading_list', 'POST',
+        params={'on_conflict': 'user_id,book_title,author'},
+        body={'user_id': user.user_id, 'book_title': review['book_title'], 'author': review['author'],
+              'source_review_id': review['id']}, prefer='resolution=merge-duplicates,return=representation'))
 
 
 class NoteUpdate(PatchInput):

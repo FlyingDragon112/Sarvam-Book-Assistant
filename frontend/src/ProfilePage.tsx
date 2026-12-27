@@ -28,7 +28,6 @@ type Props = {
   sessions?: ReadingSession[]
   sample: boolean
   weeklyDays: number
-  onOpenBook: (id: string) => void
   onSave: (preferences: ProfilePreferences) => Promise<void>
   onSignOut?: () => Promise<void>
 }
@@ -163,7 +162,7 @@ function EditProfileDialog({ name, weeklyDays, onClose, onSave }: Pick<Props, 'n
   )
 }
 
-export default function ProfilePage({ owner, name, email, books, sessions, sample, weeklyDays, onOpenBook, onSave, onSignOut }: Props) {
+export default function ProfilePage({ owner, name, email, books, sessions, sample, weeklyDays, onSave, onSignOut }: Props) {
   const [editing, setEditing] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
   const [error, setError] = useState('')
@@ -232,47 +231,6 @@ export default function ProfilePage({ owner, name, email, books, sessions, sampl
       <WeeklyGoal activity={stats.activity} monday={monday} weeklyDays={weeklyDays} />
       </div>
 
-      <div className="profile-bottom-grid">
-        <section className="library-card profile-panel" aria-labelledby="profile-journal">
-          <header className="profile-section-heading">
-            <h2 id="profile-journal">My journal</h2>
-            <span className="profile-kicker">{stats.journal.length} {stats.journal.length === 1 ? 'entry' : 'entries'}</span>
-          </header>
-          <div className="profile-list">
-            {stats.journal.length === 0 && <p>Saved journal entries will appear here.</p>}
-            {stats.journal.map((entry) => (
-              <article className="profile-list-item" key={entry.id}>
-                <header>
-                  <h3>{entry.title}</h3>
-                  {entry.page && <span className="profile-kicker">Page {entry.page}</span>}
-                </header>
-                <p>{entry.text}</p>
-              </article>
-            ))}
-          </div>
-        </section>
-        <section className="library-card profile-panel" aria-labelledby="profile-picks">
-          <header className="profile-section-heading">
-            <h2 id="profile-picks">Read next</h2>
-            <span className="profile-kicker">For you</span>
-          </header>
-          <div className="profile-list">
-            {stats.picks.length === 0 && <p>Suggestions will appear here as you build your library.</p>}
-            {stats.picks.map((book, index) => (
-              <article className="profile-list-item profile-pick" key={book.id}>
-                <span className={`profile-pick-cover profile-pick-cover-${index % 2}`} aria-hidden="true" />
-                <div>
-                  <h3>{book.title}</h3>
-                  {book.author && <p>{book.author}</p>}
-                  <p>{book.reason}</p>
-                </div>
-                {book.bookId && <button type="button" className="library-outline"
-                  onClick={() => { if (book.bookId) onOpenBook(book.bookId) }} aria-label={`Open ${book.title}`}>Open</button>}
-              </article>
-            ))}
-          </div>
-        </section>
-      </div>
       {editing && <EditProfileDialog name={name} weeklyDays={weeklyDays} onClose={() => setEditing(false)} onSave={onSave} />}
     </div>
   )

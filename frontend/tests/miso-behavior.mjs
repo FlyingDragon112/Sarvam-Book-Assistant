@@ -8,7 +8,14 @@ async function importTypeScript(relative) {
   return import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`)
 }
 
-const { getMisoGaze, isMisoHovered, MISO_POSES, MISO_DEFAULTS } = await importTypeScript('../src/miso/misoConfig.ts')
+const { getMisoGaze, getMisoHoverFrames, isMisoHovered, MISO_POSES, MISO_DEFAULTS } = await importTypeScript('../src/miso/misoConfig.ts')
+for (const pose of Object.keys(MISO_POSES)) {
+  const count = pose.startsWith('librarian') ? 7 : 12
+  const hover = getMisoHoverFrames(pose)
+  for (const frame of [hover.frame, hover.alternateFrame]) {
+    assert.ok(Number.isInteger(frame) && frame >= 0 && frame < count, `${pose}: hover must stay within its sprite sheet`)
+  }
+}
 assert.equal(MISO_DEFAULTS.trackCursor, true)
 assert.equal(MISO_DEFAULTS.reactToHover, true)
 const eyes = MISO_POSES.reading.eyes

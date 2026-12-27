@@ -108,9 +108,7 @@ export function getProfileDashboard(owner: string, books: Book[], today: Date, s
     bestStreak: longestStreak(activity),
     readingSince: started.length ? new Date(Math.min(...started)) : null,
     activity,
-    journal: books.flatMap((book) => Object.entries(book.notes).map(([page, text]) => ({
-      id: `${book.id}:${page}`, title: book.title, text, page: Number(page), bookId: book.id,
-    }))),
+    journal: [],
     picks: libraryBooks.filter(({ lastReadAt, finished }) => lastReadAt === null && !finished).slice(0, 2)
       .map((book) => ({ id: book.id, title: book.title, reason: 'From your library', bookId: book.id })),
   }

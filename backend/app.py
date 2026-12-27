@@ -208,6 +208,42 @@ def update_reading_session(session_id: UUID, details: api_functions.SessionUpdat
     return api_functions.update_record(user, "reading_sessions", session_id, details)
 
 
+@api.get('/reviews', tags=['Book reviews'])
+def list_reviews(limit: int = Query(50, ge=1, le=100), offset: int = Query(0, ge=0),
+                 user: api_functions.DatabaseUser = Depends(current_database_user)):
+    return api_functions.list_book_reviews(user, limit, offset)
+
+
+@api.get('/social/reviews', tags=['Social'])
+def social_reviews(limit: int = Query(50, ge=1, le=100), offset: int = Query(0, ge=0),
+                    search: str = Query('', max_length=200), sort: str = Query('rating', pattern='^(rating|rating-asc|a-z|z-a)$'),
+                    user: api_functions.DatabaseUser = Depends(current_database_user)):
+    return api_functions.list_social_reviews(user, limit, offset, search, sort)
+
+
+@api.get('/reading-list', tags=['Reading list'])
+def reading_list(limit: int = Query(50, ge=1, le=100), offset: int = Query(0, ge=0),
+                  user: api_functions.DatabaseUser = Depends(current_database_user)):
+    return api_functions.list_reading_list(user, limit, offset)
+
+
+@api.post('/social/reviews/{review_id}/reading-list', tags=['Reading list'])
+def add_social_book(review_id: UUID, user: api_functions.DatabaseUser = Depends(current_database_user)):
+    return api_functions.add_social_book_to_reading_list(user, review_id)
+
+
+@api.delete('/reading-list/{entry_id}', status_code=204, tags=['Reading list'])
+def remove_reading_list_entry(entry_id: UUID, user: api_functions.DatabaseUser = Depends(current_database_user)):
+    api_functions.delete_record(user, 'reading_list', entry_id)
+    return Response(status_code=204)
+
+
+@api.put('/books/{book_id}/review', tags=['Book reviews'])
+def save_review(book_id: UUID, details: api_functions.BookReviewSave,
+                user: api_functions.DatabaseUser = Depends(current_database_user)):
+    return api_functions.save_book_review(user, book_id, details)
+
+
 @api.get("/books/{book_id}/notes", tags=["Notes"])
 def list_notes(book_id: UUID, limit: int = Query(50, ge=1, le=100), offset: int = Query(0, ge=0),
                user: api_functions.DatabaseUser = Depends(current_database_user)):

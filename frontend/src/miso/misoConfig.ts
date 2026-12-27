@@ -25,6 +25,13 @@ export const MISO_POSES = {
 
 export type MisoPose = keyof typeof MISO_POSES
 
+export function getMisoHoverFrames(pose: MisoPose) {
+  // Librarian artwork has seven columns; reading artwork has twelve.
+  return pose === 'librarian' || pose === 'librarian-asleep'
+    ? { frame: 0, alternateFrame: 1 }
+    : { frame: MISO_HOVER.frame, alternateFrame: MISO_HOVER.alternateFrame }
+}
+
 export function isMisoHovered(point: { x: number; y: number } | null,
   bounds: { left: number; top: number; width: number; height: number }) {
   if (!point || bounds.width <= 0 || bounds.height <= 0) return false

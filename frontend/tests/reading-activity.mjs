@@ -46,6 +46,8 @@ try {
   const dashboard = getProfileDashboard(owner, [book], new Date(2026, 11, 26), false, [session])
   assert.equal(dashboard.minutes, 10, 'Local and cloud copies of a session must not double-count')
   assert.equal(dashboard.bestStreak, 3)
+  const withNotes = getProfileDashboard(owner, [{ ...book, notes: { 1: 'A reading note' } }], new Date(2026, 11, 26), false, [session])
+  assert.equal(withNotes.journal.length, 0, 'Notes must never appear as book reviews in My journal')
   assert.ok(dashboard.activity.has('2026-12-25'))
   console.log('Historical reading days, yesterday-only streaks, session recovery/deduplication, and profile activity: passed')
 } finally {

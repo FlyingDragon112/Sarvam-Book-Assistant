@@ -1,0 +1,38 @@
+.book-review-dialog { box-sizing:border-box; width:min(560px,calc(100vw - 32px)); max-height:calc(100svh - 32px); overflow:auto; padding:24px; border:1px solid #23213a33; border-radius:14px; background:white; color:#23213a; box-shadow:0 16px 60px #17162b30; }
+.book-review-dialog::backdrop { background:#17162b88; }
+.book-review-dialog form { display:flex; flex-direction:column; gap:20px; }
+.book-review-dialog h2,.book-review-dialog p { margin:0; }
+.book-review-heading { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; }
+.book-review-heading h2 { font-family:'Space Grotesk',sans-serif; font-size:26px; font-weight:700; line-height:32px; }
+.book-review-heading p { margin-top:5px; color:#57536e; font-size:14px; line-height:20px; }
+.book-review-close { flex-shrink:0; width:28px; height:28px; border:0; border-radius:50%; background:transparent; color:#57536e; font-size:23px; }
+.book-review-details { display:flex; flex-direction:column; gap:12px; padding:14px; border:1px solid #23213a29; border-radius:8px; background:#fffbf2; }
+.book-review-row { display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:13px; font-weight:500; }
+.book-review-badge { padding:3px 8px; border-radius:999px; background:#e6f4f2; color:#0a4f4a; font-size:12px; }
+.book-review-fields { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; }
+.book-review-fields label { display:grid; gap:5px; font-size:12px; font-weight:500; color:#57536e; }
+.book-review-fields input { box-sizing:border-box; width:100%; min-width:0; padding:9px 10px; border:1px solid #23213a33; border-radius:8px; background:white; color:#23213a; font:400 13px/18px Inter,sans-serif; }
+.book-review-rating { min-width:0; padding:0; margin:0; border:0; }
+.book-review-rating legend { width:100%; padding:0; margin-bottom:6px; font-size:14px; font-weight:500; }
+.book-review-rating legend span { float:right; font-size:13px; font-weight:400; color:#57536e; }
+.book-review-stars { display:flex; gap:4px; }
+.book-review-stars label { position:relative; display:grid; place-items:center; width:44px; height:44px; border:1px solid #23213a2b; border-radius:8px; background:#fffbf2; cursor:pointer; }
+.book-review-stars input { position:absolute; opacity:0; width:100%; height:100%; margin:0; cursor:pointer; }
+.book-review-stars label:has(input:focus-visible) { outline:2px solid #0f766e; outline-offset:2px; }
+.book-review-stars svg { width:24px; height:24px; fill:none; stroke:#57536e; stroke-width:1.55; pointer-events:none; }
+.book-review-stars .is-filled svg { fill:#ffda70; stroke:#9a6c16; }
+.book-review-writing { display:grid; gap:9px; font-size:14px; font-weight:500; }
+.book-review-editor { display:flex; flex-direction:column; align-items:flex-start; gap:12px; min-height:130px; padding:12px 14px; border:1px solid #23213a40; border-radius:8px; background:#fffbf2; }
+.book-review-editor > textarea { width:100%; box-sizing:border-box; min-height:66px; padding:0; resize:vertical; border:0; background:transparent; color:#23213a; font:400 14px/20px Inter,sans-serif; }
+.book-review-editor textarea::placeholder { color:#57536e; opacity:1; }
+.book-review-record { display:inline-flex; align-items:center; gap:5px; padding:9px 12px; border:1px solid #0f766e59; border-radius:999px; color:#0a4f4a; background:#e6f4f2; font:500 13px/18px Inter,sans-serif; }
+.book-review-record svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2; }
+.book-review-recording { display:flex; flex-wrap:wrap; gap:10px; width:100%; font-size:13px; }
+.book-review-recording p,.book-review-recording textarea { width:100%; }
+.book-review-recording textarea { box-sizing:border-box; min-height:90px; padding:8px; border:1px solid #23213a33; border-radius:8px; background:white; color:#23213a; font:inherit; }
+.book-review-discard { border:0; background:transparent; color:#57536e; font:inherit; }
+.book-review-actions { display:flex; justify-content:flex-end; }
+.book-review-submit { padding:11px 18px; border:0; border-radius:999px; background:#0f766e; color:white; font:500 14px/20px Inter,sans-serif; }
+.book-review-dialog button:disabled { opacity:.6; cursor:default; }
+.book-review-error { color:#a72d32; font-size:13px; }
+@media(max-width:440px) { .book-review-dialog { padding:20px; } .book-review-fields { grid-template-columns:minmax(0,1fr); } .book-review-heading h2 { font-size:24px; } }

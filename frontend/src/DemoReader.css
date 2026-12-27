@@ -465,6 +465,8 @@ button.demo-highlight-page:hover {
 }
 
 .demo-pagination > span { white-space: nowrap; }
+.demo-pagination:has(.reader-finish-book) { flex-direction:row; gap:12px; }
+.reader-finish-book { padding:6px 12px; white-space:nowrap; font-size:12px; }
 .demo-pagination-position { display:flex; align-items:center; justify-content:center; gap:8px; white-space:nowrap; }
 .demo-paper { padding-bottom:52px; }
 

@@ -1,0 +1,62 @@
+.social-page { padding-block:24px; display:grid; gap:24px; }
+.social-feed { display:grid; gap:20px; }
+.social-page:has(.social-companion) { padding-bottom:130px; }
+.social-companion { position:fixed; bottom:20px; right:max(20px,calc((100vw - 1140px) / 2 + 32px)); z-index:30; pointer-events:none; }
+@media(max-width:600px) { .social-companion { right:16px; bottom:16px; } }
+.social-search-controls { display:flex; align-items:flex-end; flex-wrap:wrap; gap:16px; }
+.social-search-controls label { display:grid; gap:7px; font-size:13px; font-weight:500; }
+.social-search-field { flex:1; min-width:min(260px,100%); }
+.social-search-controls input,.social-search-controls select { width:100%; box-sizing:border-box; border:1.5px solid var(--ink); border-radius:10px; padding:11px 13px; background:white; color:var(--ink); font:400 14px/1.4 Inter,sans-serif; }
+.social-search-controls input:focus-visible,.social-search-controls select:focus-visible { outline:2px solid var(--teal); outline-offset:2px; }
+.social-search-controls .social-icon-field { position:relative; display:block; }
+.social-icon-field > svg { position:absolute; left:13px; top:50%; transform:translateY(-50%); width:18px; height:18px; fill:none; stroke:var(--muted); stroke-width:1.8; stroke-linecap:round; pointer-events:none; }
+.social-search-controls .social-icon-field input,.social-search-controls .social-icon-field select { padding-left:40px; }
+.social-page-heading { display:flex; justify-content:space-between; align-items:center; gap:18px; }
+.social-page-heading h1 { margin:0 0 8px; font:700 30px/1.2 'Space Grotesk',sans-serif; }
+.social-page-heading p { color:var(--muted); line-height:1.5; max-width:620px; }
+.social-kicker { font:11px/1.5 monospace; letter-spacing:1.5px; color:var(--teal); margin:0 0 8px; }
+.social-primary,.social-secondary { padding:10px 17px; border:2px solid var(--ink); border-radius:999px; font:500 13px/1.4 Inter,sans-serif; }
+.social-primary { background:var(--teal); color:white; box-shadow:2px 2px var(--ink); }
+.social-secondary { color:var(--ink); background:var(--cream); }
+.social-review-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:20px; }
+.social-review-card,.social-reading-card { padding:22px; display:flex; flex-direction:column; gap:12px; min-width:0; overflow-wrap:anywhere; }
+.social-review-card { text-align:left; color:var(--ink); transition:transform .15s; }
+.social-review-card:hover { transform:translateY(-3px); }
+.social-review-card:focus-visible { outline:3px solid var(--teal); outline-offset:4px; }
+.social-review-card h2,.social-reading-card h2 { margin:4px 0 0; font:700 21px/1.25 'Space Grotesk',sans-serif; }
+.social-review-card p,.social-reading-card p { margin:0; line-height:1.5; }
+.social-card-user { display:flex; align-items:center; gap:10px; font-size:13px; }
+.social-card-user > span:nth-child(2) { flex:1; min-width:0; }
+.social-card-user strong,.social-card-user small { display:block; }
+.social-card-user small { color:var(--muted); margin-top:3px; }
+.social-user-avatar { display:grid; place-items:center; flex-shrink:0; width:38px; height:38px; border:1.5px solid var(--ink); border-radius:50%; background:#ffda70; font-weight:700; }
+.social-card-book-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; }
+.social-card-book-heading h2 { flex:1; min-width:0; margin:0; }
+.social-card-book-heading .social-card-rating { flex-shrink:0; }
+.social-card-author { color:var(--muted); font-size:13px; }
+.social-rating { color:#926011; font-size:20px; letter-spacing:1px; }
+.social-rating small,.social-rating span { color:var(--muted); font-size:12px; letter-spacing:0; }
+.social-card-rating { display:inline-flex; align-items:center; gap:5px; padding:5px 8px; border:1px solid #e8d8b6; border-radius:7px; background:#fff8e9; color:#79500c; white-space:nowrap; }
+.social-card-rating > span { font-size:14px; color:#b78019; }
+.social-card-rating strong { font-size:13px; font-weight:600; line-height:1.2; }
+.social-card-rating small { margin-left:1px; font-size:11px; font-weight:400; color:#8a795d; }
+.social-card-link { margin-top:auto; font-size:12px; font-weight:600; color:var(--teal); }
+.social-review-dialog { box-sizing:border-box; width:min(560px,calc(100vw - 32px)); max-height:calc(100svh - 32px); overflow:auto; padding:28px; border:2px solid var(--ink); border-radius:16px; background:var(--cream); color:var(--ink); box-shadow:5px 5px var(--ink); }
+.social-review-dialog::backdrop { background:#17162b88; }
+.social-detail-heading { display:flex; justify-content:space-between; gap:12px; align-items:center; }
+.social-close { width:32px; height:32px; border:0; border-radius:50%; background:transparent; font-size:25px; color:var(--ink); }
+.social-review-dialog h2 { font:700 27px/1.25 'Space Grotesk',sans-serif; margin:8px 0 20px; overflow-wrap:anywhere; }
+.social-detail-meta { display:grid; gap:14px; padding:16px; background:white; border:1px solid #23213a33; border-radius:10px; }
+.social-detail-meta div { display:grid; grid-template-columns:110px minmax(0,1fr); gap:10px; }
+.social-detail-meta dt { font-size:12px; color:var(--muted); }
+.social-detail-meta dd { margin:0; overflow-wrap:anywhere; font-size:14px; }
+.social-detail-meta dd.social-rating { font-size:18px; }
+.social-review-dialog h3 { margin:22px 0 10px; font-size:14px; }
+.social-full-review { white-space:pre-wrap; line-height:1.7; font-size:14px; overflow-wrap:anywhere; }
+.social-detail-actions { margin-top:24px; display:grid; gap:12px; justify-items:start; }
+.social-detail-actions p { font-size:12px; color:var(--muted); }
+.social-page button:disabled,.social-review-dialog button:disabled { opacity:.65; cursor:default; }
+.social-reading-card .social-secondary { margin-top:auto; align-self:flex-start; }
+@media(max-width:950px) { .social-review-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:600px) { .social-review-grid { grid-template-columns:minmax(0,1fr); } .social-page-heading { align-items:flex-start; flex-direction:column; } .social-review-dialog { padding:20px; } .social-detail-meta div { grid-template-columns:90px minmax(0,1fr); } }
+@media(prefers-reduced-motion:reduce) { .social-review-card { transition:none; } .social-review-card:hover { transform:none; } }

@@ -2,6 +2,8 @@
   min-height: 100svh;
 }
 
+.library-reading-panels { margin-block:24px; }
+
 .library-container {
   width: min(100%, 1140px);
   margin-inline: auto;

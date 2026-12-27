@@ -3,6 +3,9 @@ import Brand from './Brand'
 import DemoReader from './DemoReader'
 import PdfReader from './PdfReader'
 import ProfilePage from './ProfilePage'
+import BookJournal from './BookJournal'
+import ProfileReadingList from './ProfileReadingList'
+import SocialPage, { ReadingListPage } from './SocialPage'
 import ReadingPetProvider from './ReadingPetProvider'
 import LibraryMiso from './LibraryMiso'
 import { currentReadingStreak, loadCloudReadingSessions, mergeBookActivity, mergeReadingSessions, readReadingSessions, type ReadingSession } from './readingSessions'
@@ -87,7 +90,7 @@ function LibraryContent({ owner, name, email, accessToken, profilePreview = fals
   const [error, setError] = useState('')
   const [filter, setFilter] = useState<'reading' | 'finished'>('reading')
   const [activeBookId, setActiveBookId] = useState<string | null>(null)
-  const [showProfile, setShowProfile] = useState(profilePreview)
+  const [section, setSection] = useState<'library' | 'social' | 'profile' | 'reading-list'>(profilePreview ? 'profile' : 'library')
   const [misoWaved, setMisoWaved] = useState(false)
   const [profilePreferences, setProfilePreferences] = useState(() => readProfilePreferences(owner))
   const profileName = profilePreferences.name || name || (profilePreview ? 'Aarav Mehta' : '')
@@ -203,10 +206,10 @@ function LibraryContent({ owner, name, email, accessToken, profilePreview = fals
     setActiveBookId(id)
   }
 
-  function showSection(profile: boolean) {
+  function showSection(next: typeof section) {
     setError('')
     setActiveBookId(null)
-    setShowProfile(profile)
+    setSection(next)
   }
 
   const uploadButton = (
@@ -219,6 +222,7 @@ function LibraryContent({ owner, name, email, accessToken, profilePreview = fals
   if (activeBook?.isDemo) {
     return <DemoReader key={activeBook.id} book={activeBook} token={accessToken}
       onBack={() => setActiveBookId(null)}
+      onFinishBook={() => changeBook(activeBook.id, (book) => ({ ...book, finished: true }))}
       onRead={(page) => recordPage(activeBook.id, page)}
       onTextSizeChange={(size) => { void changeBook(activeBook.id, (book) => ({ ...book, textSize: size })) }}
       onSaveNote={(page, text) => changeBook(activeBook.id, (book) => {
@@ -241,10 +245,11 @@ function LibraryContent({ owner, name, email, accessToken, profilePreview = fals
         <div className="library-header-inner library-container">
           <Brand />
           <nav aria-label="Main navigation">
-            <button type="button" aria-current={showProfile ? undefined : 'page'} onClick={() => showSection(false)}>Library</button>
-            <button type="button" aria-current={showProfile ? 'page' : undefined} onClick={() => showSection(true)}>Profile</button>
+            <button type="button" aria-current={section === 'library' || section === 'reading-list' ? 'page' : undefined} onClick={() => showSection('library')}>Library</button>
+            <button type="button" aria-current={section === 'social' ? 'page' : undefined} onClick={() => showSection('social')}>Social</button>
+            <button type="button" aria-current={section === 'profile' ? 'page' : undefined} onClick={() => showSection('profile')}>Profile</button>
           </nav>
-          <button className="library-avatar" type="button" aria-label="Open profile" onClick={() => showSection(true)}>
+          <button className="library-avatar" type="button" aria-label="Open profile" onClick={() => showSection('profile')}>
             {Array.from(firstName)[0]?.toLocaleUpperCase() ?? 'P'}
           </button>
         </div>
@@ -257,10 +262,12 @@ function LibraryContent({ owner, name, email, accessToken, profilePreview = fals
         }} />
         {error && <p className="feedback feedback-error" role="alert">{error}</p>}
 
-        {showProfile ? (
+        {section === 'social' ? <SocialPage token={accessToken} />
+        : section === 'reading-list' ? <ReadingListPage token={accessToken} onLibrary={() => showSection('library')} />
+        : section === 'profile' ? (
           <ProfilePage owner={owner} name={profileName} email={profileEmail} books={books}
             sessions={cloudSessions}
-            sample={profilePreview} weeklyDays={profilePreferences.weeklyDays} onOpenBook={openBook}
+            sample={profilePreview} weeklyDays={profilePreferences.weeklyDays}
             onSave={async (preferences: ProfilePreferences) => {
               await saveProfilePreferences(owner, preferences, accessToken)
               setProfilePreferences(preferences)
@@ -365,6 +372,10 @@ function LibraryContent({ owner, name, email, accessToken, profilePreview = fals
             </section>
           </>
         )}
+        {section === 'library' && !loading && <div className="profile-bottom-grid library-reading-panels">
+          <BookJournal token={accessToken} />
+          <ProfileReadingList token={accessToken} onOpen={() => showSection('reading-list')} />
+        </div>}
       </main>
     </div>
   )
