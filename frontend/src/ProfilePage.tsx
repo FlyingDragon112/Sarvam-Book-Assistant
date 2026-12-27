@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { dayKey, offsetDay, type Book } from './libraryStore'
 import { getProfileDashboard, type ProfilePreferences } from './profileData'
+import type { ReadingSession } from './readingSessions'
 import './ProfilePage.css'
 
 const weeksShown = 20
@@ -23,6 +24,7 @@ type Props = {
   name: string
   email?: string
   books: Book[]
+  sessions?: ReadingSession[]
   sample: boolean
   weeklyDays: number
   onOpenBook: (id: string) => void
@@ -160,12 +162,12 @@ function EditProfileDialog({ name, weeklyDays, onClose, onSave }: Pick<Props, 'n
   )
 }
 
-export default function ProfilePage({ owner, name, email, books, sample, weeklyDays, onOpenBook, onSave, onSignOut }: Props) {
+export default function ProfilePage({ owner, name, email, books, sessions, sample, weeklyDays, onOpenBook, onSave, onSignOut }: Props) {
   const [editing, setEditing] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
   const [error, setError] = useState('')
   const [today] = useState(() => new Date())
-  const stats = getProfileDashboard(owner, books, today, sample)
+  const stats = getProfileDashboard(owner, books, today, sample, sessions)
   const monday = offsetDay(today, -((today.getDay() + 6) % 7))
   const displayName = name || 'Your profile'
   const cards: { label: string; value: string; icon: StatIcon }[] = [

@@ -1,6 +1,6 @@
 import { apiRequest } from './apiClient'
 import { dayKey, offsetDay, type Book } from './libraryStore'
-import { readReadingSessions } from './readingSessions'
+import { readReadingSessions, mergeReadingSessions, type ReadingSession } from './readingSessions'
 import { readPreviewWords, normalizeWord } from './wordMeanings'
 
 export type ProfilePreferences = { name: string; weeklyDays: number }
@@ -84,11 +84,11 @@ function sampleDashboard(today: Date): ProfileDashboard {
 }
 
 // Replace the local dashboard source with the account analytics API when it is available.
-export function getProfileDashboard(owner: string, books: Book[], today: Date, sample: boolean): ProfileDashboard {
+export function getProfileDashboard(owner: string, books: Book[], today: Date, sample: boolean, cloudSessions: ReadingSession[] = []): ProfileDashboard {
   if (sample) return sampleDashboard(today)
 
   const activity = new Map<string, number>()
-  const sessions = readReadingSessions(owner).filter(({ activeSeconds, endedAt }) => activeSeconds > 0 && Number.isFinite(Date.parse(endedAt)))
+  const sessions = mergeReadingSessions(cloudSessions, readReadingSessions(owner)).filter(({ activeSeconds, endedAt }) => activeSeconds > 0 && Number.isFinite(Date.parse(endedAt)))
   const started = [...books.filter((book) => !book.isDemo).map(({ addedAt }) => addedAt), ...sessions.map(({ startedAt }) => Date.parse(startedAt))]
     .filter(Number.isFinite)
   const libraryBooks = books.filter((book) => !book.isDemo)

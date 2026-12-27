@@ -11,7 +11,7 @@ import unicodedata
 from html.parser import HTMLParser
 from urllib.parse import quote
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import ClassVar, Literal
 from uuid import UUID, uuid4
 
@@ -910,6 +910,7 @@ class BookUpdate(PatchInput):
     last_text_anchor: dict | None = None
     status: Literal["reading", "finished"] | None = None
     text_size: int | None = Field(default=None, ge=15, le=30)
+    reading_days: list[date] | None = Field(default=None, max_length=10000)
 
 
 class PageSave(DatabaseInput):
@@ -1005,13 +1006,14 @@ def update_book(user: DatabaseUser, book_id: UUID, details: BookUpdate) -> dict:
     book = get_book(user, book_id)
     values = details.model_dump(mode="json", exclude_unset=True)
     size = values.pop("text_size", None)
+    reading_days = values.pop('reading_days', None)
     if details.last_source_page is not None and details.last_source_page > book["total_pdf_pages"]:
         raise HTTPException(422, "Reading position exceeds the book's PDF page count.")
     now = datetime.now(timezone.utc).isoformat()
     if "last_source_page" in values or "last_text_anchor" in values:
         values["last_read_at"] = now
     # Keep the per-book preference in existing JSONB: no schema migration needed.
-    if "last_text_anchor" in values or size is not None:
+    if "last_text_anchor" in values or size is not None or reading_days is not None:
         old_anchor = book.get("last_text_anchor")
         old_anchor = old_anchor if isinstance(old_anchor, dict) else {}
         anchor = values.get("last_text_anchor", old_anchor)
@@ -1021,6 +1023,21 @@ def update_book(user: DatabaseUser, book_id: UUID, details: BookUpdate) -> dict:
         frontier = _furthest_read_cursor(old_anchor.get('read_until'), anchor.get('read_until'))
         if frontier:
             values['last_text_anchor']['read_until'] = frontier.model_dump()
+        # Keep a set of historical reading days rather than replacing it with
+        # last_read_at. New clients send their local dates; older clients use UTC.
+        days = set()
+        stored_days = old_anchor.get('reading_days')
+        for key in stored_days if isinstance(stored_days, list) else []:
+            try:
+                days.add(date(*map(int, key.split('-'))).isoformat())
+            except (ValueError, TypeError, AttributeError):
+                continue
+        if reading_days is not None:
+            days.update(reading_days)
+        elif 'last_source_page' in values or 'last_text_anchor' in details.model_fields_set:
+            days.add(datetime.now(timezone.utc).date().isoformat())
+        if days:
+            values['last_text_anchor']['reading_days'] = sorted(days)
     if "status" in values:
         values["finished_at"] = (book.get("finished_at") or now) if values["status"] == "finished" else None
     return _book_response(_require_row(_db_request(user.token, "books", "PATCH", params={
@@ -1060,6 +1077,11 @@ def list_book_records(user: DatabaseUser, book_id: UUID, table: str, limit: int,
     order = "started_at.desc,id" if table == "reading_sessions" else "created_at.desc,id"
     return _db_request(user.token, table, params={"user_id": f"eq.{user.user_id}",
         "book_id": f"eq.{book_id}", "order": order, "limit": limit, "offset": offset})
+
+
+def list_user_reading_sessions(user: DatabaseUser, limit: int, offset: int) -> list[dict]:
+    return _db_request(user.token, 'reading_sessions', params={'user_id': f'eq.{user.user_id}',
+        'order': 'started_at.desc,id', 'limit': limit, 'offset': offset})
 
 
 def create_book_record(user: DatabaseUser, book_id: UUID, table: str,

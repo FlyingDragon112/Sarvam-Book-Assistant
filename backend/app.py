@@ -190,6 +190,12 @@ def list_reading_sessions(book_id: UUID, limit: int = Query(50, ge=1, le=100), o
     return api_functions.list_book_records(user, book_id, "reading_sessions", limit, offset)
 
 
+@api.get('/reading-sessions', tags=['Reading sessions'])
+def account_reading_sessions(limit: int = Query(100, ge=1, le=100), offset: int = Query(0, ge=0),
+                              user: api_functions.DatabaseUser = Depends(current_database_user)):
+    return api_functions.list_user_reading_sessions(user, limit, offset)
+
+
 @api.post("/books/{book_id}/reading-sessions", status_code=201, tags=["Reading sessions"])
 def start_reading_session(book_id: UUID, details: api_functions.SessionCreate,
                           user: api_functions.DatabaseUser = Depends(current_database_user)):

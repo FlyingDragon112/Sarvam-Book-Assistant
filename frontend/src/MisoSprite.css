@@ -1,64 +1,106 @@
 .miso-reading {
   --miso-size: 128px;
+  position: relative;
   display: block;
+  flex-shrink: 0;
   width: var(--miso-size);
   height: var(--miso-size);
   background-size: calc(var(--miso-size) * 12) var(--miso-size);
+  background-position: calc(var(--miso-size) * var(--miso-frame, 0) * -1) 0;
   background-repeat: no-repeat;
   image-rendering: pixelated;
   pointer-events: none;
 }
 
-.miso-reading[data-pose='note-buddy'] { background-position: -1024px 0; }
-.miso-reading[data-pose='highlight-buddy'] { background-position: -896px 0; }
-.miso-reading[data-pose='word-buddy'] { background-position: -512px 0; }
-
-.miso-reading[data-pose='happy'] {
-  background-position: calc(var(--miso-size) * -10) 0;
+.miso-tracking-eyes { position:absolute; inset:0; }
+.miso-tracking-eye {
+  position:absolute;
+  top:calc(var(--miso-size) * var(--miso-eye-top) / 128);
+  width:calc(var(--miso-size) * var(--miso-eye-width) / 128);
+  height:calc(var(--miso-size) * var(--miso-eye-height) / 128);
+  overflow:hidden;
+  background:#d68543;
+  clip-path:polygon(22% 0,78% 0,78% 11%,89% 11%,89% 22%,100% 22%,100% 78%,89% 78%,89% 89%,78% 89%,78% 100%,22% 100%,22% 89%,11% 89%,11% 78%,0 78%,0 22%,11% 22%,11% 11%,22% 11%);
+}
+.miso-tracking-eye-left { left:calc(var(--miso-size) * var(--miso-eye-left) / 128); }
+.miso-tracking-eye-right { left:calc(var(--miso-size) * var(--miso-eye-right) / 128); }
+.miso-tracking-eye::before {
+  content:'';
+  position:absolute;
+  inset:calc(var(--miso-size) * 2 / 128);
+  background:linear-gradient(#f5b459 70%,#ffcf76 70%);
+}
+.miso-tracking-eye i {
+  position:absolute;
+  left:calc(var(--miso-size) * 6 / 128);
+  top:calc(var(--miso-size) * 3 / 128);
+  width:calc(var(--miso-size) * 6 / 128);
+  height:calc(var(--miso-size) * 11 / 128);
+  background:#161521;
+  transform:translate(var(--miso-gaze-x,0px),var(--miso-gaze-y,0px));
+}
+.miso-tracking-eye i::after {
+  content:'';
+  position:absolute;
+  left:0;
+  top:calc(var(--miso-size) / 128);
+  width:calc(var(--miso-size) * 2 / 128);
+  height:calc(var(--miso-size) * 3 / 128);
+  background:#fff4d9;
 }
 
-.miso-reading[data-pose='reading'] {
-  animation: miso-reading 18s step-end infinite;
+/* Cursor-tracked reading uses frame zero to keep the eyes aligned. */
+.miso-reading[data-pose='reading']:not([data-track-cursor='true']) {
+  animation:miso-reading 18s step-end infinite;
 }
-
-/* Each background offset selects one hand-drawn 64px frame at 2×. */
 @keyframes miso-reading {
-  0%, 22%, 33%, 52%, 60%, 76%, 86%, 100% { background-position: 0 0; }
-  20%, 21.5%, 50%, 51.5% { background-position: -128px 0; }
-  20.5%, 50.5% { background-position: -256px 0; }
-  26%, 32%, 55%, 59% { background-position: -384px 0; }
-  29%, 57% { background-position: -512px 0; }
-  72% { background-position: -640px 0; }
-  74% { background-position: -768px 0; }
+  0%,22%,33%,52%,60%,76%,86%,100% { background-position:0 0; }
+  20%,21.5%,50%,51.5% { background-position:calc(var(--miso-size) * -1) 0; }
+  20.5%,50.5% { background-position:calc(var(--miso-size) * -2) 0; }
+  26%,32%,55%,59% { background-position:calc(var(--miso-size) * -3) 0; }
+  29%,57% { background-position:calc(var(--miso-size) * -4) 0; }
+  72% { background-position:calc(var(--miso-size) * -5) 0; }
+  74% { background-position:calc(var(--miso-size) * -6) 0; }
 }
-
-.miso-reading[data-pose='looking-up'] {
-  background-position: -896px 0;
-  animation: none;
-}
-
-.miso-reading[data-pose='listening'] {
-  background-position: -1024px 0;
-  animation: miso-listening 2.8s step-end infinite;
-}
-
+.miso-reading[data-pose='listening'] { animation:miso-listening 2.8s step-end infinite; }
 @keyframes miso-listening {
-  0%, 66%, 100% { background-position: -1024px 0; }
-  46% { background-position: -1152px 0; }
+  0%,66%,100% { background-position:calc(var(--miso-size) * -8) 0; }
+  46% { background-position:calc(var(--miso-size) * -9) 0; }
 }
-
-.miso-reading[data-pose='celebrating'] {
-  background-position: -1280px 0;
-  animation: miso-celebrating 1.6s step-end;
-}
-
+.miso-reading[data-pose='celebrating'] { animation:miso-celebrating 1.6s step-end; }
 @keyframes miso-celebrating {
-  0%, 34%, 64%, 100% { background-position: -1280px 0; transform: none; }
-  12%, 49% { background-position: -1408px 0; transform: translateY(-4px); }
+  0%,34%,64%,100% { background-position:calc(var(--miso-size) * -10) 0; transform:none; }
+  12%,49% { background-position:calc(var(--miso-size) * -11) 0; transform:translateY(calc(var(--miso-size) * -4 / 128)); }
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .miso-reading[data-pose='reading'],
+.miso-reading[data-pose][data-miso-hover='true'] {
+  background-position:calc(var(--miso-size) * var(--miso-hover-frame) * -1) 0;
+  animation:none;
+}
+.miso-reading[data-pose][data-miso-hover='true'][data-miso-giggling='true'] {
+  animation:miso-giggle var(--miso-giggle-duration) step-end;
+}
+.miso-reading[data-miso-hover='true'] .miso-tracking-eyes { visibility:hidden; }
+.miso-blush { position:absolute; inset:0; opacity:0; transition:opacity 140ms ease-out; }
+.miso-reading[data-miso-hover='true'] .miso-blush { opacity:.85; }
+.miso-blush i {
+  position:absolute;
+  top:calc(var(--miso-size) * var(--miso-blush-top) / 128);
+  left:calc(var(--miso-size) * var(--miso-blush-left) / 128);
+  width:calc(var(--miso-size) * var(--miso-blush-width) / 128);
+  height:calc(var(--miso-size) * var(--miso-blush-height) / 128);
+  background:#f28eaa;
+  clip-path:polygon(15% 0,85% 0,85% 25%,100% 25%,100% 75%,85% 75%,85% 100%,15% 100%,15% 75%,0 75%,0 25%,15% 25%);
+}
+.miso-blush i + i { left:calc(var(--miso-size) * var(--miso-blush-right) / 128); }
+@keyframes miso-giggle {
+  0%,30%,60%,100% { background-position:calc(var(--miso-size) * var(--miso-hover-frame) * -1) 0; }
+  15%,45%,75% { background-position:calc(var(--miso-size) * var(--miso-giggle-frame) * -1) 0; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .miso-tracking-eyes { display:none; }
+  .miso-reading[data-pose='reading']:not([data-track-cursor='true']),
   .miso-reading[data-pose='listening'],
-  .miso-reading[data-pose='celebrating'] { animation: none; }
+  .miso-reading[data-pose='celebrating'],
+  .miso-reading[data-pose][data-miso-hover='true'][data-miso-giggling='true'] { animation:none; }
+  .miso-blush { transition:none; }
 }

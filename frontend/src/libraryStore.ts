@@ -25,7 +25,14 @@ export function cloudBookToBook(book: CloudBook, owner: string): Book {
     pageCount: book.total_pdf_pages, page: book.last_source_page, lastAnchor: book.last_text_anchor,
     textSize: book.text_size ?? book.last_text_anchor?.font_size ?? 19,
     addedAt: Date.parse(book.created_at), lastReadAt: book.last_read_at ? Date.parse(book.last_read_at) : null,
-    finished: book.status === 'finished', readingDays: book.last_read_at ? [dayKey(new Date(book.last_read_at))] : [], notes: {},
+    finished: book.status === 'finished', readingDays: [...new Set([
+      ...(book.last_text_anchor?.reading_days ?? []).flatMap((key) => {
+        const parts = key.split('-').map(Number)
+        const date = new Date(parts[0], parts[1] - 1, parts[2])
+        return Number.isFinite(date.getTime()) ? [dayKey(date)] : []
+      }),
+      ...(book.last_read_at ? [dayKey(new Date(book.last_read_at))] : []),
+    ])], notes: {},
   }
 }
 
@@ -60,4 +67,9 @@ export function offsetDay(date: Date, offset: number) {
 
 export function dayKey(date: Date) {
   return [date.getFullYear(), date.getMonth() + 1, date.getDate()].join('-')
+}
+
+export function storageDayKey(key: string) {
+  const [year, month, day] = key.split('-')
+  return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`
 }

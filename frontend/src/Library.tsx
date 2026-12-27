@@ -3,6 +3,8 @@ import Brand from './Brand'
 import DemoReader from './DemoReader'
 import PdfReader from './PdfReader'
 import ProfilePage from './ProfilePage'
+import MisoSprite from './MisoSprite'
+import { currentReadingStreak, loadCloudReadingSessions, mergeBookActivity, mergeReadingSessions, readReadingSessions, type ReadingSession } from './readingSessions'
 import { readProfilePreferences, saveProfilePreferences, type ProfilePreferences } from './profileData'
 import { apiRequest, type CloudBook } from './apiClient'
 import { cloudBookToBook, dayKey, loadBooks, offsetDay, updateBook, type Book } from './libraryStore'
@@ -33,10 +35,7 @@ function ReadingStats({ books }: { books: Book[] }) {
   const readToday = days.has(dayKey(today))
   const monday = offsetDay(today, -((today.getDay() + 6) % 7))
   const finished = books.filter((book) => book.finished).length
-  let streak = 0
-  for (let day = readToday ? today : offsetDay(today, -1); days.has(dayKey(day)); day = offsetDay(day, -1)) {
-    streak++
-  }
+  const streak = currentReadingStreak(days, today)
 
   return (
     <section className="library-card streak-card" aria-label="Reading activity">
@@ -74,6 +73,7 @@ type LibraryProps = {
 
 export default function Library({ owner, name, email, accessToken, profilePreview = false, onSignOut }: LibraryProps) {
   const [books, setBooks] = useState<Book[]>([])
+  const [cloudSessions, setCloudSessions] = useState<ReadingSession[]>([])
   const [loading, setLoading] = useState(true)
   const [uploading, setUploading] = useState(false)
   const [dragOver, setDragOver] = useState(false)
@@ -105,8 +105,15 @@ export default function Library({ owner, name, email, accessToken, profilePrevie
         if (batch.length < 100) return rows.map((row) => cloudBookToBook(row, owner))
       }
     }
-    void fetchLibrary().then((saved) => {
-      if (!cancelled) setBooks(saved)
+    const activity = accessToken ? loadCloudReadingSessions(accessToken).catch(() => {
+      if (!cancelled) setError('Your reading history could not be loaded. Refresh to retry.')
+      return []
+    }) : Promise.resolve([])
+    void Promise.all([fetchLibrary(), activity]).then(([saved, sessions]) => {
+      if (!cancelled) {
+        setCloudSessions(sessions)
+        setBooks(mergeBookActivity(saved, mergeReadingSessions(sessions, readReadingSessions(owner))))
+      }
     }).catch((cause) => {
       if (!cancelled) setError(cause instanceof Error ? cause.message : 'Couldn’t load your library.')
     }).finally(() => {
@@ -212,7 +219,7 @@ export default function Library({ owner, name, email, accessToken, profilePrevie
   if (activeBook && accessToken) {
     return <PdfReader key={activeBook.id} book={activeBook} token={accessToken}
       onBack={() => setActiveBookId(null)} onBookChanged={(saved) => setBooks((current) => current.map((item) =>
-        item.id === saved.id ? { ...saved, notes: item.notes } : item))} />
+        item.id === saved.id ? { ...saved, readingDays: [...new Set([...item.readingDays, ...saved.readingDays])], notes: item.notes } : item))} />
   }
 
   return (
@@ -239,6 +246,7 @@ export default function Library({ owner, name, email, accessToken, profilePrevie
 
         {showProfile ? (
           <ProfilePage owner={owner} name={profileName} email={profileEmail} books={books}
+            sessions={cloudSessions}
             sample={profilePreview} weeklyDays={profilePreferences.weeklyDays} onOpenBook={openBook}
             onSave={async (preferences: ProfilePreferences) => {
               await saveProfilePreferences(owner, preferences, accessToken)
@@ -256,7 +264,6 @@ export default function Library({ owner, name, email, accessToken, profilePrevie
                 if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragOver(false)
               }}
               onDrop={dropFiles}>
-              <div className="library-illustration"><span aria-hidden="true">▧</span>Illustration</div>
               <h2>Drag and drop a PDF here</h2>
               {uploadButton}
               <p>PDF files only</p>
@@ -338,6 +345,7 @@ export default function Library({ owner, name, email, accessToken, profilePrevie
           </>
         )}
       </main>
+      {!showProfile && <div className="library-miso-overlay"><MisoSprite /></div>}
     </div>
   )
 }

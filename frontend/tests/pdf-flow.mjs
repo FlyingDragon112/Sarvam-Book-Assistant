@@ -72,6 +72,7 @@ try {
       if (expireBookRequest) { expireBookRequest = false; await route.fulfill({ status: 401, contentType: 'application/json', body: '{}' }); return }
       response = book ? [book] : []
     }
+    else if (path === '/reading-sessions') response = []
     else if (path === '/books/upload') {
       book = { id: bookId, user_id: userId, title: 'Uploaded book', total_pdf_pages: 6,
         pdf_storage_path: `${userId}/${bookId}/document.pdf`, last_source_page: 1, last_text_anchor: null,

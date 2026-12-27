@@ -172,6 +172,19 @@ export default function DemoReader({ book, onBack, onRead, onSaveNote, blocks = 
       .catch(() => setNotice('Could not save your reading position.'))
   }, [visiblePage])
 
+  const refreshReadingDay = useEffectEvent(() => {
+    if (document.hidden || !visiblePage) return
+    const first = visiblePage.fragments.find((fragment) => !fragment.heading) ?? visiblePage.fragments[0]
+    if (first) void reportRead(first, visiblePage.fragments[visiblePage.fragments.length - 1].sourcePage, false)
+      .catch(() => setNotice('Could not save your reading activity.'))
+  })
+  useEffect(() => {
+    const tick = () => refreshReadingDay()
+    const interval = window.setInterval(tick, 60000)
+    document.addEventListener('visibilitychange', tick)
+    return () => { window.clearInterval(interval); document.removeEventListener('visibilitychange', tick) }
+  }, [])
+
   const trackVisiblePages = useEffectEvent(() => timer.recordPages(sourcePages))
   useEffect(() => {
     trackVisiblePages()

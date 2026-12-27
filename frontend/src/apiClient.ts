@@ -118,7 +118,7 @@ export async function apiRequest<T>(path: string, token: string, options: Reques
 
 export type ReadCursor = { source_page: number; block_id: string; offset: number }
 export type TextAnchor = { block_id: string; offset: number; read_until?: ReadCursor }
-export type ReadPosition = { block_id?: string; offset?: number; font_size?: number; read_until?: ReadCursor }
+export type ReadPosition = { block_id?: string; offset?: number; font_size?: number; read_until?: ReadCursor; reading_days?: string[] }
 export type CloudBook = {
   id: string; user_id: string; title: string; pdf_storage_path: string; total_pdf_pages: number
   last_source_page: number; last_text_anchor: ReadPosition | null; status: 'reading' | 'finished'; text_size?: number

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import DemoReader, { type Highlight, type HighlightColor } from './DemoReader'
 import { apiRequest, type CloudBook, type CloudHighlight, type CloudNote, type CloudWord, type ParsedPage, type ReaderState, type TextAnchor, type WindowResult } from './apiClient'
-import { cloudBookToBook, type Book } from './libraryStore'
+import { cloudBookToBook, dayKey, storageDayKey, type Book } from './libraryStore'
 import { saveReadingSession } from './readingSessions'
 import type { ReaderBlock } from './readerPagination'
 
@@ -44,6 +44,8 @@ export default function PdfReader({ book, token, onBack, onBookChanged }: Props)
   const progressTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const saveQueue = useRef<Promise<unknown>>(Promise.resolve())
   const notifyBook = useRef(onBookChanged)
+  const readingDays = useRef(book.readingDays)
+  useEffect(() => { readingDays.current = book.readingDays }, [book.readingDays])
   useEffect(() => { notifyBook.current = onBookChanged }, [onBookChanged])
 
   const merge = useCallback((rows: ParsedPage[]) => {
@@ -123,7 +125,8 @@ export default function PdfReader({ book, token, onBack, onBookChanged }: Props)
     if (mounted.current) setError('')
     saveQueue.current = saveQueue.current.catch(() => {}).then(async () => {
       const row = await apiRequest<CloudBook>(`/books/${book.id}`, token, { method: 'PATCH', keepalive: true,
-        body: JSON.stringify({ ...(point ? { last_source_page: point.page, last_text_anchor: point.anchor } : {}),
+        body: JSON.stringify({ ...(point ? { last_source_page: point.page, last_text_anchor: point.anchor,
+          reading_days: [...new Set([...readingDays.current, dayKey(new Date())])].map(storageDayKey) } : {}),
           ...(size !== undefined ? { text_size: size } : {}) }) })
       notifyBook.current(cloudBookToBook(row, book.owner))
     }).catch((cause) => {
@@ -142,7 +145,7 @@ export default function PdfReader({ book, token, onBack, onBookChanged }: Props)
 
   const reportRead = async (source: number, anchor?: TextAnchor, visibleEnd?: number, userAdvanced = false) => {
     if (anchor) {
-      const key = `${source}:${anchor.block_id}:${anchor.offset}:${JSON.stringify(anchor.read_until)}`
+      const key = `${dayKey(new Date())}:${source}:${anchor.block_id}:${anchor.offset}:${JSON.stringify(anchor.read_until)}`
       if (key !== progressKey.current) {
         progressKey.current = key
         progress.current = { page: source, anchor }
