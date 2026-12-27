@@ -108,7 +108,9 @@ export async function apiRequest<T>(path: string, token: string, options: Reques
   const body = await response.json().catch(() => null)
   if (!response.ok) {
     const message = response.status === 401 ? 'Your session expired. Sign in again.'
-      : typeof body?.detail === 'string' ? body.detail : `Request failed (HTTP ${response.status}). Please try again.`
+      : typeof body?.detail === 'string' ? body.detail
+      : [502, 503, 504].includes(response.status) ? `The server is unavailable or restarting (HTTP ${response.status}). Wait a moment and retry.`
+      : `Request failed (HTTP ${response.status}). Please try again.`
     throw new ApiError(response.status, message)
   }
   return body as T

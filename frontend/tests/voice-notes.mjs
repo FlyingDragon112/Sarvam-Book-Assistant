@@ -2,9 +2,11 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { chromium } from 'playwright'
+import { isolatedBackend } from './isolated-backend.mjs'
 
+const backendGuard = await isolatedBackend()
 const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5195', '--strictPort', '--bypass-lock'],
-  { cwd: process.cwd(), windowsHide: true, stdio: 'inherit' })
+  { cwd: process.cwd(), windowsHide: true, stdio: 'inherit', env: backendGuard.env })
 let browser
 try {
   for (let attempt = 0; attempt < 100; attempt++) {
@@ -62,4 +64,5 @@ try {
 } finally {
   await browser?.close()
   server.kill()
+  await backendGuard.close()
 }

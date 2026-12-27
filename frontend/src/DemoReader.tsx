@@ -87,7 +87,7 @@ export default function DemoReader({ book, onBack, onRead, onSaveNote, blocks = 
     return { blockId: block?.id ?? 0, offset: saved ? book.lastAnchor?.offset ?? 0 : 0 }
   })
   const [pages, setPages] = useState<ReaderPage[]>([])
-  const [tab, setTab] = useState<Tab>('Notes')
+  const [tab, setTab] = useState<Tab>('Miso')
   const [misoReward, setMisoReward] = useState<{ tab: 'Notes' | 'Words' } | null>(null)
   useEffect(() => {
     if (!misoReward) return
@@ -615,7 +615,7 @@ export default function DemoReader({ book, onBack, onRead, onSaveNote, blocks = 
                 })}
               </MisoNotebook>
             )}
-            {tab === 'Words' && <SavedWordsPanel words={words} onLookup={(word) => requestMeaning(word, page)}
+            {tab === 'Words' && <SavedWordsPanel words={words} token={token} onLookup={(word) => requestMeaning(word, page)}
               onPronounce={(word) => speakText(word, 'en')} onPage={navigateSource} onDelete={deleteWord} happy={misoReward?.tab === 'Words'} />}
           </div>
         </aside>}

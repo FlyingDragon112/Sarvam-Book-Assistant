@@ -13,8 +13,9 @@ export const explanationLanguages = [
   { code: 'or', name: 'Odia', native: 'ଓଡ଼ିଆ' },
 ] as const
 
-export type ExplanationLanguage = (typeof explanationLanguages)[number]['code']
-type Translation = { term: string; explanation: string; example?: string }
+export const meaningLanguages = [{ code: 'en', name: 'English', native: 'English' }, ...explanationLanguages] as const
+export type ExplanationLanguage = (typeof meaningLanguages)[number]['code']
+export type Translation = { term: string; explanation: string; example?: string }
 
 export type WordMeaning = {
   word: string
@@ -70,7 +71,7 @@ const previewDefinitions: Record<string, Omit<WordMeaning, 'word'>> = {
   },
 }
 
-export const defaultExplanationLanguage: ExplanationLanguage = 'hi'
+export const defaultExplanationLanguage: ExplanationLanguage = 'en'
 
 export function normalizeWord(value: string) {
   return value.trim().replace(/^[\p{P}\p{S}]+|[\p{P}\p{S}]+$/gu, '').trim().toLowerCase()
@@ -89,6 +90,12 @@ export async function lookupWord({ word, context, language = defaultExplanationL
 
 export function translateSavedWord(id: string, language: ExplanationLanguage, signal: AbortSignal, token?: string) {
   return authenticatedReaderRequest<WordMeaning>(`/words/${id}/translation`, { language }, signal, token)
+}
+
+export function translateWordMeaning(entry: WordMeaning & { id?: string }, language: ExplanationLanguage, signal: AbortSignal, token?: string) {
+  if (entry.id) return translateSavedWord(entry.id, language, signal, token)
+  return authenticatedReaderRequest<WordMeaning>('/reader/word-meaning',
+    { word: entry.word, meaning: entry.meaning, language }, signal, token)
 }
 
 export function surroundingSentence(text: string, start: number, end: number): string {

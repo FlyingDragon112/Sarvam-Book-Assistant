@@ -7,16 +7,16 @@ import { splitNarrationText, usePageNarration } from './usePageNarration'
 import { explanationLanguages } from './wordMeanings'
 import './ReaderChat.css'
 
-type UserTurn = { role: 'user'; content: string; label?: string }
-type AssistantTurn = { role: 'assistant'; content: string; cursor: ReadCursor }
+type UserTurn = { role: 'user'; content: string; label?: string; related?: boolean }
+type AssistantTurn = { role: 'assistant'; content: string; cursor: ReadCursor; related?: boolean }
 type Turn = UserTurn | AssistantTurn
-type Reply = { answer: string }
+type Reply = { answer: string; related?: boolean }
 
 const prompts = [
   { label: "Summarize what I've read so far" },
   { label: 'Explain the current passage' },
-  { label: 'Quiz me', question: 'Quiz me with exactly three numbered questions about plot events I have read so far. Give only the questions and wait for my answers before revealing yours.' },
-  { label: 'Tell me all the characters introduced till now', question: 'Tell me all the characters introduced till now. Give a short description of each from the text I have read so far, without mentioning later events.' },
+  { label: 'Quiz me' },
+  { label: 'Tell me all the characters introduced till now' },
 ]
 const replyLanguages = [{ code: 'en', name: 'English' }, ...explanationLanguages]
 
@@ -26,6 +26,7 @@ export default function ReaderChat({ bookId, token, readUntil, currentPage, comp
 }) {
   const [messages, setMessages] = useState<Turn[]>([])
   const [question, setQuestion] = useState('')
+  const questionInput = useRef<HTMLInputElement>(null)
   const [hasAsked, setHasAsked] = useState(false)
   const [showPrompts, setShowPrompts] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -83,10 +84,14 @@ export default function ReaderChat({ bookId, token, readUntil, currentPage, comp
     try {
       const result = await authenticatedReaderRequest<Reply>(`/books/${bookId}/chat`, {
         question: trimmed, read_until: cursor,
-        history: messages.slice(-10).map(({ role, content }) => ({ role, content: content.slice(0, 6000) })),
+        history: messages.filter((turn) => turn.related !== false).slice(-10).map(({ role, content }) => ({ role, content: content.slice(0, 6000) })),
       }, controller.signal, token)
       if (controller.signal.aborted) return
-      setMessages((current) => [...current, { role: 'user', content: trimmed, label }, { role: 'assistant', content: result.answer, cursor }])
+      if (typeof result.answer !== 'string' || !/[\p{L}\p{N}]/u.test(result.answer)) {
+        throw new Error('Miso returned a placeholder instead of an answer. Please send the question again.')
+      }
+      setMessages((current) => [...current, { role: 'user', content: trimmed, label, related: result.related },
+        { role: 'assistant', content: result.answer, cursor, related: result.related }])
       setQuestion('')
     } catch (cause) {
       if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'Could not answer your question. Please retry.')
@@ -150,7 +155,7 @@ export default function ReaderChat({ bookId, token, readUntil, currentPage, comp
           history: [{ role: 'assistant', content: chunk }],
         }, controller.signal, token)
         if (controller.signal.aborted) return
-        if (!result.answer.trim()) throw new Error('Could not translate this reply. Please try again.')
+        if (result.related === false || !result.answer.trim()) throw new Error('Could not translate this reply. Please try again.')
         translatedChunks.push(result.answer.trim())
       }
       const translated = translatedChunks.join('\n\n')
@@ -204,9 +209,9 @@ export default function ReaderChat({ bookId, token, readUntil, currentPage, comp
           </button>
         )}
         <div id="reader-chat-prompts" className="reader-chat-prompts" hidden={!showPrompts}>
-          {prompts.map(({ label, question }) => (
+          {prompts.map(({ label }) => (
             <button type="button" className="demo-pill" key={label} disabled={!canChat || busy || voiceBusy}
-              onClick={() => void ask(question ?? label, label)}>{label}</button>
+              onClick={() => { setQuestion(label); questionInput.current?.focus() }}>{label}</button>
           ))}
         </div>
         <div className="reader-chat-messages" role="log" aria-label="Conversation" aria-live="polite">
@@ -214,7 +219,7 @@ export default function ReaderChat({ bookId, token, readUntil, currentPage, comp
             <article key={index} className={`reader-chat-message reader-chat-${turn.role}`}>
               <strong>{turn.role === 'user' ? 'You' : 'Miso'}</strong>
               <p>{turn.role === 'user' ? turn.label ?? turn.content : turn.content}</p>
-              {turn.role === 'assistant' && (
+              {turn.role === 'assistant' && turn.related !== false && (
                 <div className="reader-chat-reply-actions">
                   <button type="button" className="demo-pill"
                     disabled={voiceBusy || (audioBusy && speakingReply !== index)}
@@ -257,7 +262,7 @@ export default function ReaderChat({ bookId, token, readUntil, currentPage, comp
         <form className="reader-chat-composer" onSubmit={submit}>
           <MisoSprite size={128} pose={misoPose} />
           <label className="onboarding-sr-only" htmlFor="reader-chat-question">Ask about your book</label>
-          <input id="reader-chat-question" type="text" placeholder="Ask about your book..." maxLength={2000}
+          <input ref={questionInput} id="reader-chat-question" type="text" placeholder="Ask about your book..." maxLength={2000}
             value={question} onChange={(event) => setQuestion(event.target.value)} disabled={!canChat || busy || voiceBusy} />
           <button type="button" className="reader-chat-icon reader-chat-mic" aria-label="Record a question" title="Record a question with Saaras"
             disabled={!canChat || busy || Boolean(voice.recording)} onClick={() => { stopReplyAudio(); void voice.startRecording() }}>

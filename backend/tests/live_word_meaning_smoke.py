@@ -18,14 +18,20 @@ def main():
                 print('Upstream status:', error.status_code, 'details:', safe[:1500])
                 raise
             print('Finish reason:', result.choices[0].finish_reason)
-            print('Synthetic response metadata:', result.model_dump_json()[:7000].encode('ascii', 'backslashreplace').decode('ascii'))
+            print('Synthetic final response:', repr(result.choices[0].message.content).encode('ascii', 'backslashreplace').decode('ascii')[:2000])
             return result
         client.chat.completions_v2 = traced
         return client
     api_functions.create_sarvam_client = traced_client
     try:
         result = api_functions.lookup_word_meaning(api_functions.WordMeaningRequest(
-            word='bank', context='She sat on the bank of the river.', language='hi'))
+            word='bank', context='She sat on the bank of the river.'))
+        assert result['translations'] == {}
+        translated = api_functions.translate_word_definition(result['word'], result['meaning'], 'hi')
+        assert translated['meaning'] == result['meaning']
+        assert translated['translations']['hi']['term']
+        assert any('\u0900' <= character <= '\u097f' for character in translated['translations']['hi']['explanation'])
+        print('English default and Hindi definition translation passed.')
         print('Live word meaning passed:', result['word'])
     except HTTPException as error:
         print('Application response:', error.status_code, error.detail)

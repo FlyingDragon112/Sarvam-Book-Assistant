@@ -2,9 +2,11 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { chromium } from 'playwright'
+import { isolatedBackend } from './isolated-backend.mjs'
 
+const backendGuard = await isolatedBackend()
 const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5192', '--strictPort', '--bypass-lock'], {
-  windowsHide: true, stdio: 'inherit',
+  windowsHide: true, stdio: 'inherit', env: backendGuard.env,
 })
 const userId = '11111111-1111-4111-8111-111111111111'
 const bookId = '22222222-2222-4222-8222-222222222222'
@@ -130,8 +132,14 @@ try {
   assert.deepEqual([...parseCounts.keys()], [1, 2, 3, 4, 5])
   await page.getByRole('tab', { name: 'Miso', exact: true }).click()
   await page.getByRole('button', { name: "Summarize what I've read so far", exact: true }).click()
+  assert.equal(await page.getByLabel('Ask about your book', { exact: true }).inputValue(), "Summarize what I've read so far")
+  assert.equal(chats.length, 0, 'Quick actions must only fill the draft')
+  await page.getByLabel('Ask about your book', { exact: true }).fill("Summarize what I've read so far in three sentences.")
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
   await page.locator('.reader-chat-assistant').waitFor()
   assert.equal(chats.length, 1)
+  assert.equal(chats[0].question, "Summarize what I've read so far in three sentences.")
+  assert.equal(chats[0].history.length, 0)
   assert.equal(chats[0].read_until.source_page, 1)
   assert.ok(chats[0].read_until.offset > 0 && chats[0].read_until.offset < saved.get(1).page_content.blocks[0].text.length)
   await page.getByRole('tab', { name: 'Notes (0)', exact: true }).click()
@@ -225,4 +233,5 @@ try {
 } finally {
   await browser?.close()
   server.kill()
+  await backendGuard.close()
 }
