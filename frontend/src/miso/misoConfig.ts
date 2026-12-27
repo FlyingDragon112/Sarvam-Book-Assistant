@@ -11,14 +11,16 @@ const raisedEyes: MisoEyes = { ...readingEyes, top: 42 }
 const listeningEyes: MisoEyes = { ...readingEyes, top: 44 }
 
 export const MISO_POSES = {
-  reading: { frame: 0, eyes: readingEyes, label: 'Miso, a black cat with a coral scarf, reading an open book' },
-  'looking-up': { frame: 7, eyes: raisedEyes, label: 'Miso looking up from her book' },
-  listening: { frame: 8, eyes: listeningEyes, label: 'Miso listening with her ears perked up' },
-  celebrating: { frame: 10, eyes: null, label: 'Miso smiling and celebrating a finished reading timer' },
-  'note-buddy': { frame: 8, eyes: listeningEyes, label: 'Miso sitting with her ears perked up' },
-  'highlight-buddy': { frame: 7, eyes: raisedEyes, label: 'Miso looking up from her book' },
-  'word-buddy': { frame: 4, eyes: readingEyes, label: 'Miso sitting with her tail curled' },
-  happy: { frame: 10, eyes: null, label: 'Miso smiling with her book' },
+  librarian: { frame: 0, eyes: readingEyes, description: 'sitting on her stack of books' },
+  'librarian-asleep': { frame: 6, eyes: null, description: 'curled up asleep on her stack of books' },
+  reading: { frame: 0, eyes: readingEyes, description: 'reading an open book' },
+  'looking-up': { frame: 7, eyes: raisedEyes, description: 'looking up from her book' },
+  listening: { frame: 8, eyes: listeningEyes, description: 'listening with her ears perked up' },
+  celebrating: { frame: 10, eyes: null, description: 'smiling and celebrating a finished reading timer' },
+  'note-buddy': { frame: 8, eyes: listeningEyes, description: 'sitting with her ears perked up' },
+  'highlight-buddy': { frame: 7, eyes: raisedEyes, description: 'looking up from her book' },
+  'word-buddy': { frame: 4, eyes: readingEyes, description: 'sitting with her tail curled' },
+  happy: { frame: 10, eyes: null, description: 'smiling with her book' },
 } as const
 
 export type MisoPose = keyof typeof MISO_POSES

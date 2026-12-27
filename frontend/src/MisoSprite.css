@@ -5,11 +5,20 @@
   flex-shrink: 0;
   width: var(--miso-size);
   height: var(--miso-size);
-  background-size: calc(var(--miso-size) * 12) var(--miso-size);
+  background-size: calc(var(--miso-size) * var(--miso-frame-count, 12)) var(--miso-size);
   background-position: calc(var(--miso-size) * var(--miso-frame, 0) * -1) 0;
   background-repeat: no-repeat;
   image-rendering: pixelated;
   pointer-events: none;
+}
+
+.miso-wearable {
+  position: absolute;
+  inset: 0;
+  background-repeat: no-repeat;
+  background-size: calc(var(--miso-size) * 12) auto;
+  /* The wearable sheet uses the same frame columns as the animated character. */
+  background-position-x: inherit;
 }
 
 .miso-tracking-eyes { position:absolute; inset:0; }
@@ -62,6 +71,40 @@
   72% { background-position:calc(var(--miso-size) * -5) 0; }
   74% { background-position:calc(var(--miso-size) * -6) 0; }
 }
+.miso-reading[data-pet='fluffy'] .miso-tracking-eye {
+  background: #65525a;
+  clip-path: polygon(22.2% 11.1%, 77.8% 11.1%, 77.8% 22.2%, 88.9% 22.2%, 88.9% 77.8%, 77.8% 77.8%, 77.8% 88.9%, 22.2% 88.9%, 22.2% 77.8%, 11.1% 77.8%, 11.1% 22.2%, 22.2% 22.2%);
+}
+
+.miso-reading[data-pet='fluffy'] .miso-tracking-eye::before { display: none; }
+
+.miso-reading[data-pet='fluffy'] .miso-tracking-eye i {
+  left: calc(var(--miso-size) * 4 / 128);
+  top: calc(var(--miso-size) * 4 / 128);
+  width: calc(var(--miso-size) * 10 / 128);
+  height: calc(var(--miso-size) * 10 / 128);
+  background: #372b35;
+}
+
+.miso-reading[data-pet='fluffy'] .miso-tracking-eye i::after {
+  left: calc(var(--miso-size) * 2 / 128);
+  top: calc(var(--miso-size) * 2 / 128);
+  width: calc(var(--miso-size) * 4 / 128);
+  height: calc(var(--miso-size) * 4 / 128);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .miso-reading[data-pet='fluffy'][data-pose='reading'][data-track-cursor='true']:not([data-miso-hover='true']) {
+    animation: fluffy-wag 6s step-end infinite;
+  }
+}
+
+@keyframes fluffy-wag {
+  0%,68%,100% { background-position: 0 0; }
+  49%,57%,65% { background-position: calc(var(--miso-size) * -3) 0; }
+  53%,61% { background-position: calc(var(--miso-size) * -4) 0; }
+}
+
 .miso-reading[data-pose='listening'] { animation:miso-listening 2.8s step-end infinite; }
 @keyframes miso-listening {
   0%,66%,100% { background-position:calc(var(--miso-size) * -8) 0; }

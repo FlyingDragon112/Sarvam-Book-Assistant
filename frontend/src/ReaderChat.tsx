@@ -3,6 +3,7 @@ import { authenticatedReaderRequest, type ReadCursor } from './apiClient'
 import { furthestReadCursor } from './readingProgress'
 import { useVoiceNote } from './useVoiceNote'
 import MisoSprite from './MisoSprite'
+import { useReadingPet } from './petContext'
 import { splitNarrationText, usePageNarration } from './usePageNarration'
 import { explanationLanguages } from './wordMeanings'
 import './ReaderChat.css'
@@ -24,6 +25,7 @@ export default function ReaderChat({ bookId, token, readUntil, currentPage, comp
   bookId: string; token?: string; readUntil?: ReadCursor; currentPage: number; completedAt?: string; isDemo?: boolean; active: boolean
   onSaveNote: (text: string, sourcePage: number) => Promise<boolean>
 }) {
+  const { pet } = useReadingPet()
   const [messages, setMessages] = useState<Turn[]>([])
   const [question, setQuestion] = useState('')
   const questionInput = useRef<HTMLInputElement>(null)
@@ -88,7 +90,7 @@ export default function ReaderChat({ bookId, token, readUntil, currentPage, comp
       }, controller.signal, token)
       if (controller.signal.aborted) return
       if (typeof result.answer !== 'string' || !/[\p{L}\p{N}]/u.test(result.answer)) {
-        throw new Error('Miso returned a placeholder instead of an answer. Please send the question again.')
+        throw new Error(`${pet.name} returned a placeholder instead of an answer. Please send the question again.`)
       }
       setMessages((current) => [...current, { role: 'user', content: trimmed, label, related: result.related },
         { role: 'assistant', content: result.answer, cursor, related: result.related }])
@@ -196,10 +198,10 @@ export default function ReaderChat({ bookId, token, readUntil, currentPage, comp
     : busy ? 'looking-up' : voice.recording?.phase === 'listening' ? 'listening' : 'reading'
 
   return (
-    <section className="reader-chat" aria-label="Miso reading companion">
+    <section className="reader-chat" aria-label={`${pet.name} reading companion`}>
       <div className="reader-chat-feed" ref={feed}>
         <header>
-          <h2>Miso, your reading buddy</h2>
+          <h2>{pet.name}, your reading buddy</h2>
           <p>Read up to page {currentPage}. No spoilers.</p>
         </header>
         {hasAsked && (
@@ -217,7 +219,7 @@ export default function ReaderChat({ bookId, token, readUntil, currentPage, comp
         <div className="reader-chat-messages" role="log" aria-label="Conversation" aria-live="polite">
           {messages.map((turn, index) => (
             <article key={index} className={`reader-chat-message reader-chat-${turn.role}`}>
-              <strong>{turn.role === 'user' ? 'You' : 'Miso'}</strong>
+              <strong>{turn.role === 'user' ? 'You' : pet.name}</strong>
               <p>{turn.role === 'user' ? turn.label ?? turn.content : turn.content}</p>
               {turn.role === 'assistant' && turn.related !== false && (
                 <div className="reader-chat-reply-actions">

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 
 import { dayKey, offsetDay, type Book } from './libraryStore'
 import { getProfileDashboard, type ProfilePreferences } from './profileData'
 import type { ReadingSession } from './readingSessions'
+import ProfilePets from './ProfilePets'
 import './ProfilePage.css'
 
 const weeksShown = 20
@@ -222,6 +223,9 @@ export default function ProfilePage({ owner, name, email, books, sessions, sampl
       </section>
       </div>
       {error && <p className="feedback feedback-error" role="alert">{error}</p>}
+
+      <ProfilePets finishedBooks={books.filter(({ finished, isDemo }) => finished && !isDemo).length}
+        bestStreak={sample ? getProfileDashboard(owner, books, today, false, sessions).bestStreak : stats.bestStreak} />
 
       <div className="profile-middle-grid">
       <ReadingActivity activity={stats.activity} today={today} monday={monday} />

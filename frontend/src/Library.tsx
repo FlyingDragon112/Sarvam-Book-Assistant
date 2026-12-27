@@ -3,7 +3,8 @@ import Brand from './Brand'
 import DemoReader from './DemoReader'
 import PdfReader from './PdfReader'
 import ProfilePage from './ProfilePage'
-import MisoSprite from './MisoSprite'
+import ReadingPetProvider from './ReadingPetProvider'
+import LibraryMiso from './LibraryMiso'
 import { currentReadingStreak, loadCloudReadingSessions, mergeBookActivity, mergeReadingSessions, readReadingSessions, type ReadingSession } from './readingSessions'
 import { readProfilePreferences, saveProfilePreferences, type ProfilePreferences } from './profileData'
 import { apiRequest, type CloudBook } from './apiClient'
@@ -71,7 +72,13 @@ type LibraryProps = {
   onSignOut?: () => Promise<void>
 }
 
-export default function Library({ owner, name, email, accessToken, profilePreview = false, onSignOut }: LibraryProps) {
+export default function Library(props: LibraryProps) {
+  return <ReadingPetProvider key={props.owner} owner={props.owner}>
+    <LibraryContent {...props} />
+  </ReadingPetProvider>
+}
+
+function LibraryContent({ owner, name, email, accessToken, profilePreview = false, onSignOut }: LibraryProps) {
   const [books, setBooks] = useState<Book[]>([])
   const [cloudSessions, setCloudSessions] = useState<ReadingSession[]>([])
   const [loading, setLoading] = useState(true)
@@ -81,6 +88,7 @@ export default function Library({ owner, name, email, accessToken, profilePrevie
   const [filter, setFilter] = useState<'reading' | 'finished'>('reading')
   const [activeBookId, setActiveBookId] = useState<string | null>(null)
   const [showProfile, setShowProfile] = useState(profilePreview)
+  const [misoWaved, setMisoWaved] = useState(false)
   const [profilePreferences, setProfilePreferences] = useState(() => readProfilePreferences(owner))
   const profileName = profilePreferences.name || name || (profilePreview ? 'Aarav Mehta' : '')
   const profileEmail = email || (profilePreview ? 'aarav.mehta@example.com' : undefined)
@@ -90,6 +98,11 @@ export default function Library({ owner, name, email, accessToken, profilePrevie
   const firstName = profileName.trim().split(/\s+/u)[0]
   const recent = books.filter((book) => !book.finished && book.lastReadAt !== null)
     .sort((a, b) => (b.lastReadAt ?? 0) - (a.lastReadAt ?? 0))[0]
+  const today = dayKey(new Date())
+  const readToday = books.some((book) => book.readingDays.includes(today))
+  const waitingBook = recent ?? books.find((book) => !book.finished)
+  const librarian = <LibraryMiso books={books} currentBook={waitingBook} readToday={readToday}
+    waved={misoWaved} onWave={setMisoWaved} onOpenBook={openBook} />
   const filteredBooks = books.filter((book) => book.finished === (filter === 'finished'))
     .sort((a, b) => b.addedAt - a.addedAt)
   const recap = recent ? Object.values(recent.notes).join(' ') : ''
@@ -268,17 +281,20 @@ export default function Library({ owner, name, email, accessToken, profilePrevie
               {uploadButton}
               <p>PDF files only</p>
             </div>
-            <section className="library-guide" aria-labelledby="library-guide-title">
-              <h2 id="library-guide-title">What happens next</h2>
-              <ol>
-                {starterSteps.map(({ title, description, color }, index) => (
-                  <li className="library-card" key={title}>
-                    <span className={`library-guide-number library-cover-${color}`} aria-hidden="true">{index + 1}</span>
-                    <div><h3>{title}</h3><p>{description}</p></div>
-                  </li>
-                ))}
-              </ol>
-            </section>
+            <div className="library-books-layout">
+              <section className="library-guide" aria-labelledby="library-guide-title">
+                <h2 id="library-guide-title">What happens next</h2>
+                <ol>
+                  {starterSteps.map(({ title, description, color }, index) => (
+                    <li className="library-card" key={title}>
+                      <span className={`library-guide-number library-cover-${color}`} aria-hidden="true">{index + 1}</span>
+                      <div><h3>{title}</h3><p>{description}</p></div>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+              {librarian}
+            </div>
           </section>
         ) : (
           <>
@@ -319,33 +335,37 @@ export default function Library({ owner, name, email, accessToken, profilePrevie
                   <button type="button" aria-pressed={filter === 'finished'} onClick={() => setFilter('finished')}>Finished</button>
                 </div>
               </div>
-              {filteredBooks.length ? (
-                <ul className="books-grid">
-                  {filteredBooks.map((book) => {
-                    const notes = Object.keys(book.notes).length
-                    return (
-                      <li key={book.id}>
-                        <button className="library-card book-card" type="button" onClick={() => openBook(book.id)}>
-                          <BookCover book={book} />
-                          <h3>{book.title}</h3>
-                          {book.isDemo && <span className="book-card-meta">Demo · 3 sample pages</span>}
-                          <span className="book-card-meta">
-                            <span>{book.lastReadAt === null ? 'Ready to read' : `p. ${book.page}`}</span>
-                            <span>{book.isDemo ? `${notes} ${notes === 1 ? 'note' : 'notes'}` : 'Saved to library'}</span>
-                          </span>
-                        </button>
-                      </li>
-                    )
-                  })}
-                </ul>
-              ) : (
-                <p className="library-card books-empty">{filter === 'finished' ? 'Finished books will appear here.' : 'Add another PDF to start reading.'}</p>
-              )}
+              <div className="library-books-layout">
+                <div>
+                  {filteredBooks.length ? (
+                    <ul className="books-grid">
+                      {filteredBooks.map((book) => {
+                        const notes = Object.keys(book.notes).length
+                        return (
+                          <li key={book.id}>
+                            <button className="library-card book-card" type="button" onClick={() => openBook(book.id)}>
+                              <BookCover book={book} />
+                              <h3>{book.title}</h3>
+                              {book.isDemo && <span className="book-card-meta">Demo · 3 sample pages</span>}
+                              <span className="book-card-meta">
+                                <span>{book.lastReadAt === null ? 'Ready to read' : `p. ${book.page}`}</span>
+                                <span>{book.isDemo ? `${notes} ${notes === 1 ? 'note' : 'notes'}` : 'Saved to library'}</span>
+                              </span>
+                            </button>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  ) : (
+                    <p className="library-card books-empty">{filter === 'finished' ? 'Finished books will appear here.' : 'Add another PDF to start reading.'}</p>
+                  )}
+                </div>
+                {librarian}
+              </div>
             </section>
           </>
         )}
       </main>
-      {!showProfile && <div className="library-miso-overlay"><MisoSprite /></div>}
     </div>
   )
 }
