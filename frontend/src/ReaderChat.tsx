@@ -2,19 +2,52 @@ import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from 'rea
 import { authenticatedReaderRequest, type ReadCursor } from './apiClient'
 import { furthestReadCursor } from './readingProgress'
 import { useVoiceNote } from './useVoiceNote'
+import MisoSprite from './MisoSprite'
+import { splitNarrationText, usePageNarration } from './usePageNarration'
+import { explanationLanguages } from './wordMeanings'
 import './ReaderChat.css'
 
-type Turn = { role: 'user' | 'assistant'; content: string }
-type Reply = { answer: string; read_through_page: number; condensed: boolean }
+type UserTurn = { role: 'user'; content: string; label?: string }
+type AssistantTurn = { role: 'assistant'; content: string; cursor: ReadCursor }
+type Turn = UserTurn | AssistantTurn
+type Reply = { answer: string }
 
-export default function ReaderChat({ bookId, token, readUntil, isDemo, active }: {
-  bookId: string; token?: string; readUntil?: ReadCursor; isDemo?: boolean; active: boolean
+const prompts = [
+  { label: "Summarize what I've read so far" },
+  { label: 'Explain the current passage' },
+  { label: 'Quiz me', question: 'Quiz me with exactly three numbered questions about plot events I have read so far. Give only the questions and wait for my answers before revealing yours.' },
+  { label: 'Tell me all the characters introduced till now', question: 'Tell me all the characters introduced till now. Give a short description of each from the text I have read so far, without mentioning later events.' },
+]
+const replyLanguages = [{ code: 'en', name: 'English' }, ...explanationLanguages]
+
+export default function ReaderChat({ bookId, token, readUntil, currentPage, completedAt, isDemo, active, onSaveNote }: {
+  bookId: string; token?: string; readUntil?: ReadCursor; currentPage: number; completedAt?: string; isDemo?: boolean; active: boolean
+  onSaveNote: (text: string, sourcePage: number) => Promise<boolean>
 }) {
   const [messages, setMessages] = useState<Turn[]>([])
   const [question, setQuestion] = useState('')
+  const [hasAsked, setHasAsked] = useState(false)
+  const [showPrompts, setShowPrompts] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [contextLabel, setContextLabel] = useState('Uses only your reading so far, including the current passage.')
+  const [replyLanguagesByIndex, setReplyLanguagesByIndex] = useState<Record<number, string>>({})
+  const [savingReply, setSavingReply] = useState<number | null>(null)
+  const [savedReplies, setSavedReplies] = useState<number[]>([])
+  const [speakingReply, setSpeakingReply] = useState<number | null>(null)
+  const [translating, setTranslating] = useState(false)
+  const replyTranslation = useRef<AbortController | null>(null)
+  const translations = useRef(new Map<string, string>())
+  const narration = usePageNarration({ bookId, sourcePage: 1, text: '' }, setError, token)
+  const audioBusy = translating || narration.loading || narration.playing
+  const [celebration, setCelebration] = useState<{ session: string; showing: boolean } | null>(null)
+  if (completedAt && celebration?.session !== completedAt) {
+    setCelebration({ session: completedAt, showing: true })
+  }
+  useEffect(() => {
+    if (!celebration?.showing) return
+    const timeout = window.setTimeout(() => setCelebration({ ...celebration, showing: false }), 1600)
+    return () => window.clearTimeout(timeout)
+  }, [celebration])
   function receiveTranscript(text: string) {
     const combined = [question.trim(), text.trim()].filter(Boolean).join(' ')
     if (combined.length > 2000) throw new Error('The combined question exceeds 2,000 characters. Shorten the draft, then retry transcription.')
@@ -22,30 +55,38 @@ export default function ReaderChat({ bookId, token, readUntil, isDemo, active }:
   }
   const voice = useVoiceNote(readUntil?.source_page ?? 1, '', '', token, 'chat', receiveTranscript)
   const voiceBusy = Boolean(voice.recording && voice.recording.phase !== 'review')
-  const discardVoice = useEffectEvent(() => voice.discard())
-  useEffect(() => { if (!active) discardVoice() }, [active])
+  useEffect(() => () => replyTranslation.current?.abort(), [])
   const frontier = useRef(readUntil)
   const pending = useRef<AbortController | null>(null)
-  const bottom = useRef<HTMLDivElement>(null)
+  const feed = useRef<HTMLDivElement>(null)
   useEffect(() => { frontier.current = furthestReadCursor(frontier.current, readUntil) }, [readUntil])
   useEffect(() => () => pending.current?.abort(), [])
-  useEffect(() => { bottom.current?.scrollIntoView({ block: 'nearest' }) }, [messages, busy])
+  useEffect(() => {
+    if (active && (messages.length > 0 || busy || voice.recording)) {
+      const surface = feed.current
+      if (surface) surface.scrollTop = surface.scrollHeight
+    }
+  }, [active, messages, busy, voice.recording])
 
-  async function ask(text: string) {
+  async function ask(text: string, label?: string) {
     const trimmed = text.trim()
-    if (!trimmed || pending.current || !frontier.current || voiceBusy) return
+    const cursor = frontier.current
+    if (isDemo || !trimmed || pending.current || !cursor || voiceBusy) return
+    if (!hasAsked) {
+      setHasAsked(true)
+      setShowPrompts(false)
+    }
     setBusy(true)
     setError('')
     const controller = new AbortController()
     pending.current = controller
     try {
       const result = await authenticatedReaderRequest<Reply>(`/books/${bookId}/chat`, {
-        question: trimmed, read_until: frontier.current,
-        history: messages.slice(-10).map((turn) => ({ ...turn, content: turn.content.slice(0, 6000) })),
+        question: trimmed, read_until: cursor,
+        history: messages.slice(-10).map(({ role, content }) => ({ role, content: content.slice(0, 6000) })),
       }, controller.signal, token)
       if (controller.signal.aborted) return
-      setMessages((current) => [...current, { role: 'user', content: trimmed }, { role: 'assistant', content: result.answer }])
-      setContextLabel(`Based on reading through PDF page ${result.read_through_page}.${result.condensed ? ' Earlier passages were condensed to fit the model.' : ''}`)
+      setMessages((current) => [...current, { role: 'user', content: trimmed, label }, { role: 'assistant', content: result.answer, cursor }])
       setQuestion('')
     } catch (cause) {
       if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'Could not answer your question. Please retry.')
@@ -57,54 +98,179 @@ export default function ReaderChat({ bookId, token, readUntil, isDemo, active }:
     }
   }
 
+  function stopReplyAudio() {
+    replyTranslation.current?.abort()
+    replyTranslation.current = null
+    narration.onStop?.()
+    setTranslating(false)
+    setSpeakingReply(null)
+  }
+
+  const releaseInactiveMedia = useEffectEvent(() => {
+    voice.discard()
+    stopReplyAudio()
+  })
+  useEffect(() => {
+    if (active) return
+    const timeout = window.setTimeout(() => releaseInactiveMedia(), 0)
+    return () => window.clearTimeout(timeout)
+  }, [active])
+
+  async function readAloud(turn: AssistantTurn, index: number) {
+    if (audioBusy) {
+      if (speakingReply === index) stopReplyAudio()
+      return
+    }
+    setError('')
+    setSpeakingReply(index)
+    const language = replyLanguagesByIndex[index] ?? 'en'
+    const languageName = replyLanguages.find(({ code }) => code === language)?.name ?? 'English'
+    const cacheKey = `${index}:${language}`
+    const original = turn.content.trim()
+    const looksEnglish = /^[\p{Script=Latin}\p{P}\p{N}\p{Z}\p{S}\s]*$/u.test(original)
+    const cached = translations.current.get(cacheKey)
+    const speak = (text: string) => narration.onTogglePlayback({
+      bookId, sourcePage: turn.cursor.source_page, text, language, rate: 1,
+    })
+    if (cached || (language === 'en' && looksEnglish)) {
+      speak(cached ?? original)
+      return
+    }
+
+    // Reuse the book chat API to translate this specific reply without adding a chat turn.
+    const controller = new AbortController()
+    replyTranslation.current = controller
+    setTranslating(true)
+    try {
+      const translatedChunks: string[] = []
+      for (const chunk of splitNarrationText(original)) {
+        const result = await authenticatedReaderRequest<Reply>(`/books/${bookId}/chat`, {
+          question: `Translate your previous message into ${languageName}. Preserve its meaning, structure, and page citations. Do not add new facts or spoilers. Return only the translation.`,
+          read_until: turn.cursor,
+          history: [{ role: 'assistant', content: chunk }],
+        }, controller.signal, token)
+        if (controller.signal.aborted) return
+        if (!result.answer.trim()) throw new Error('Could not translate this reply. Please try again.')
+        translatedChunks.push(result.answer.trim())
+      }
+      const translated = translatedChunks.join('\n\n')
+      translations.current.set(cacheKey, translated)
+      speak(translated)
+    } catch (cause) {
+      if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'Could not read this reply aloud.')
+    } finally {
+      if (replyTranslation.current === controller) {
+        replyTranslation.current = null
+        setTranslating(false)
+      }
+    }
+  }
+
+  async function saveReply(turn: AssistantTurn, index: number) {
+    if (savingReply !== null || savedReplies.includes(index)) return
+    setSavingReply(index)
+    setError('')
+    try {
+      if (await onSaveNote(turn.content, turn.cursor.source_page)) {
+        setSavedReplies((current) => [...current, index])
+      } else {
+        setError('Could not save this reply to Notes. Please try again.')
+      }
+    } catch {
+      setError('Could not save this reply to Notes. Please try again.')
+    } finally {
+      setSavingReply(null)
+    }
+  }
+
   function submit(event: FormEvent) { event.preventDefault(); void ask(question) }
   function cancel() { pending.current?.abort(); pending.current = null; setBusy(false) }
 
+  const canChat = !isDemo && Boolean(readUntil)
+  const misoPose = celebration?.showing ? 'celebrating'
+    : busy ? 'looking-up' : voice.recording?.phase === 'listening' ? 'listening' : 'reading'
+
   return (
-    <section className="reader-chat" aria-label="Book chatbot">
-      <header><h2>Your reading companion</h2><p>{contextLabel}</p></header>
-      {isDemo ? <p>Upload a PDF to ask questions about your book.</p> : <>
-        <div className="reader-chat-prompts">
-          {['Summarize what I’ve read so far', 'Explain the current passage'].map((prompt) => (
-            <button type="button" className="demo-pill" key={prompt} disabled={busy || voiceBusy || !readUntil}
-              onClick={() => void ask(prompt)}>{prompt}</button>
+    <section className="reader-chat" aria-label="Miso reading companion">
+      <div className="reader-chat-feed" ref={feed}>
+        <header>
+          <h2>Miso, your reading buddy</h2>
+          <p>Read up to page {currentPage}. No spoilers.</p>
+        </header>
+        {hasAsked && (
+          <button type="button" className="reader-chat-prompt-toggle" aria-expanded={showPrompts}
+            aria-controls="reader-chat-prompts" onClick={() => setShowPrompts((current) => !current)}>
+            {showPrompts ? 'Hide suggestions' : 'Show suggestions'}
+          </button>
+        )}
+        <div id="reader-chat-prompts" className="reader-chat-prompts" hidden={!showPrompts}>
+          {prompts.map(({ label, question }) => (
+            <button type="button" className="demo-pill" key={label} disabled={!canChat || busy || voiceBusy}
+              onClick={() => void ask(question ?? label, label)}>{label}</button>
           ))}
         </div>
         <div className="reader-chat-messages" role="log" aria-label="Conversation" aria-live="polite">
-          {!messages.length && <p>Ask a question in English or an Indian language.</p>}
-          {messages.map((turn, index) => <article key={index} className={`reader-chat-message reader-chat-${turn.role}`}>
-            <strong>{turn.role === 'user' ? 'You' : 'Pageling'}</strong><p>{turn.content}</p>
-          </article>)}
+          {messages.map((turn, index) => (
+            <article key={index} className={`reader-chat-message reader-chat-${turn.role}`}>
+              <strong>{turn.role === 'user' ? 'You' : 'Miso'}</strong>
+              <p>{turn.role === 'user' ? turn.label ?? turn.content : turn.content}</p>
+              {turn.role === 'assistant' && (
+                <div className="reader-chat-reply-actions">
+                  <button type="button" className="demo-pill"
+                    disabled={voiceBusy || (audioBusy && speakingReply !== index)}
+                    onClick={() => void readAloud(turn, index)}>
+                    {speakingReply === index && audioBusy ? 'Stop reading' : 'Read aloud'}
+                  </button>
+                  <select aria-label="Read aloud language" value={replyLanguagesByIndex[index] ?? 'en'}
+                    onChange={(event) => {
+                      if (speakingReply === index) stopReplyAudio()
+                      setReplyLanguagesByIndex((current) => ({ ...current, [index]: event.target.value }))
+                    }}>
+                    {replyLanguages.map(({ code, name }) => <option key={code} value={code}>{name}</option>)}
+                  </select>
+                  <button type="button" className="demo-pill" disabled={savingReply !== null || savedReplies.includes(index)}
+                    onClick={() => void saveReply(turn, index)}>
+                    {savedReplies.includes(index) ? 'Saved to Notes' : savingReply === index ? 'Saving…' : 'Save to note'}
+                  </button>
+                  {speakingReply === index && translating && <span role="status">Translating…</span>}
+                  {speakingReply === index && narration.loading && <span role="status">Preparing audio…</span>}
+                </div>
+              )}
+            </article>
+          ))}
           {busy && <p role="status">Reading your context and preparing an answer…</p>}
-          <div ref={bottom} />
         </div>
         {error && <p className="reader-chat-error" role="alert">{error}</p>}
-        <form onSubmit={submit}>
-          <label className="onboarding-sr-only" htmlFor="reader-chat-question">Ask about your book</label>
-          <textarea id="reader-chat-question" placeholder="Ask about your book…" rows={2} maxLength={2000}
-            value={question} onChange={(event) => setQuestion(event.target.value)} disabled={busy || voiceBusy} />
-          {voice.recording && <div className="reader-chat-voice">
-            <p role="status">{voice.recording.phase === 'starting' ? 'Starting microphone…'
-              : voice.recording.phase === 'listening' ? `Listening… ${voice.elapsed}s / 29s`
-              : voice.recording.phase === 'stopping' ? 'Saaras is transcribing your question…' : 'Review the transcription error below.'}</p>
-            <div>
-              {voice.recording.phase === 'listening' && <button type="button" className="demo-pill" onClick={voice.stopRecording}>Stop recording</button>}
-              {voice.recording.phase === 'review' && voice.canRetry && <button type="button" className="demo-pill" onClick={voice.retry}>Retry transcription</button>}
-              <button type="button" className="demo-pill" onClick={voice.discard}>Discard recording</button>
-            </div>
-          </div>}
-          {voice.error && <p className="reader-chat-error" role="alert">{voice.error}</p>}
-          <div className="reader-chat-actions">
-            <span>Chat stays in this reader session.</span>
-            <button type="button" className="demo-pill reader-chat-mic" aria-label="Record a question" title="Record a question with Saaras"
-              disabled={busy || Boolean(voice.recording) || !readUntil} onClick={() => void voice.startRecording()}>
-              <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10v1a7 7 0 0 0 14 0v-1m-7 8v4m-3 0h6" /></svg>
-            </button>
-            {busy ? <button type="button" className="demo-pill" onClick={cancel}>Cancel</button>
-              : <button className="demo-primary" disabled={!question.trim() || !readUntil || voiceBusy}>Send</button>}
+        {voice.recording && <div className="reader-chat-voice">
+          <p role="status">{voice.recording.phase === 'starting' ? 'Starting microphone…'
+            : voice.recording.phase === 'listening' ? `Listening… ${voice.elapsed}s / 29s`
+            : voice.recording.phase === 'stopping' ? 'Saaras is transcribing your question…' : 'Review the transcription error below.'}</p>
+          <div>
+            {voice.recording.phase === 'listening' && <button type="button" className="demo-pill" onClick={voice.stopRecording}>Stop recording</button>}
+            {voice.recording.phase === 'review' && voice.canRetry && <button type="button" className="demo-pill" onClick={voice.retry}>Retry transcription</button>}
+            <button type="button" className="demo-pill" onClick={voice.discard}>Discard recording</button>
           </div>
+        </div>}
+        {voice.error && <p className="reader-chat-error" role="alert">{voice.error}</p>}
+      </div>
+      <div className="reader-chat-dock">
+        <form className="reader-chat-composer" onSubmit={submit}>
+          <MisoSprite size={128} pose={misoPose} />
+          <label className="onboarding-sr-only" htmlFor="reader-chat-question">Ask about your book</label>
+          <input id="reader-chat-question" type="text" placeholder="Ask about your book..." maxLength={2000}
+            value={question} onChange={(event) => setQuestion(event.target.value)} disabled={!canChat || busy || voiceBusy} />
+          <button type="button" className="reader-chat-icon reader-chat-mic" aria-label="Record a question" title="Record a question with Saaras"
+            disabled={!canChat || busy || Boolean(voice.recording)} onClick={() => { stopReplyAudio(); void voice.startRecording() }}>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10v1a7 7 0 0 0 14 0v-1m-7 8v4m-3 0h6" /></svg>
+          </button>
+          {busy ? <button type="button" className="reader-chat-icon reader-chat-send" onClick={cancel} aria-label="Cancel" title="Cancel">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1" /></svg>
+          </button> : <button type="submit" className="reader-chat-icon reader-chat-send" aria-label="Send" title="Send"
+            disabled={!canChat || !question.trim() || voiceBusy}>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 19V5m-5 5 5-5 5 5" /></svg>
+          </button>}
         </form>
-      </>}
+      </div>
     </section>
   )
 }

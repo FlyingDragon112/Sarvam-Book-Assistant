@@ -47,7 +47,8 @@
 @media(max-width:760px){
   .demo-notebook-toggle{display:inline-flex;padding-inline:10px}
   .demo-sidebar{display:none}
-  .demo-sidebar-open{display:flex;position:fixed;z-index:6;top:112px;right:12px;bottom:calc(var(--reader-footer-height) + 12px);width:min(340px,calc(100vw - 24px));box-shadow:0 8px 40px #0003}
+  .demo-reader-layout{position:relative}
+  .demo-sidebar-open{display:flex;position:absolute;z-index:6;top:12px;right:12px;bottom:12px;width:min(340px,calc(100vw - 24px));box-shadow:0 8px 40px #0003}
   .demo-reader-header{gap:8px}
   .demo-reader-tools{gap:5px}
   .demo-paper{padding:24px 36px}

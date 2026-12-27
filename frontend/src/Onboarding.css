@@ -20,20 +20,21 @@
   padding: 0;
 }
 
-.onboarding-intro .illustration-placeholder {
-  height: min(62svh, 460px);
-  min-height: 300px;
-  margin: 0;
-  border: 2px dashed #8a8492;
-  border-radius: 10px;
-  font-size: 9px;
-  letter-spacing: 3px;
+/* Show one 304px tile from the supplied collage at a time, without upscaling. */
+.onboarding-illustration {
+  justify-self: center;
+  width: min(100%, 304px);
+  aspect-ratio: 1;
+  border-radius: 14px;
+  background: var(--sand) url('./assets/onboarding-illustrations.png') no-repeat;
+  background-size: 242.10526316% 467.76315789%;
+  box-shadow: 0 0 0 6px var(--sand);
 }
 
-.onboarding-intro .illustration-placeholder span {
-  font-size: 24px;
-  line-height: 24px;
-}
+.onboarding-illustration[data-illustration='name'] { background-position: 9.95370370% 3.66726297%; }
+.onboarding-illustration[data-illustration='language'] { background-position: 9.95370370% 65.20572451%; }
+.onboarding-illustration[data-illustration='goals'] { background-position: 90.27777778% 95.79606440%; }
+.onboarding-illustration[data-illustration='frequency'] { background-position: 90.04629630% 34.25760286%; }
 
 .onboarding-intro .onboarding-form {
   gap: 18px;
@@ -146,9 +147,8 @@
     gap: 28px;
     padding-block: 0;
   }
-  .onboarding-intro .illustration-placeholder {
-    min-height: 180px;
-    height: 28svh;
+  .onboarding-intro .onboarding-illustration {
+    width: min(100%, 210px, 29svh);
   }
   .onboarding-intro .onboarding-question h1 {
     font-size: 24px;
@@ -166,8 +166,7 @@
   }
 }
 
-.onboarding-step,
-.illustration-placeholder {
+.onboarding-step {
   color: var(--muted);
   font: 400 12px/14px Silkscreen, monospace;
   letter-spacing: 0.6px;
@@ -196,23 +195,6 @@
   width: min(100%, 1100px);
   margin: auto;
   padding-block: clamp(48px, 8vh, 88px);
-}
-
-.illustration-placeholder {
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: 8px;
-  min-height: 100px;
-  margin-bottom: 16px;
-  border: 2px solid var(--ink);
-  border-radius: 14px;
-  background: var(--sand);
-}
-
-.illustration-placeholder span {
-  font-size: 30px;
-  line-height: 30px;
 }
 
 .onboarding-form,

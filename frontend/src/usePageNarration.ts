@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { narrationRequest } from './apiClient'
 import type { AudioContext, AudioRequest, ReaderAudioController } from './ReaderAudioBar'
 
-function splitText(text: string) {
+export function splitNarrationText(text: string) {
   const chunks: string[] = []
   let remaining = text.trim()
   while (remaining.length > 3500) {
@@ -63,7 +63,7 @@ export function usePageNarration(context: AudioContext, onError: (message: strin
       catch { onError('Could not play audio. Please press Play again.') }
       return
     }
-    const chunks = splitText(request.text)
+    const chunks = splitNarrationText(request.text)
     if (!chunks.length) { onError('There is no text to read on this page.'); return }
     const version = ++generation.current
     let index = 0

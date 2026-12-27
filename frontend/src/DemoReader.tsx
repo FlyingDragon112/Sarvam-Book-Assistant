@@ -3,6 +3,7 @@ import { lineHeights, paginateReader, readerBlocks as demoBlocks, type ReaderBlo
 import type { Book } from './libraryStore'
 import type { ReadCursor, TextAnchor } from './apiClient'
 import ReaderChat from './ReaderChat'
+import MisoNotebook from './MisoNotebook'
 import { furthestReadCursor } from './readingProgress'
 import ReaderNotesComposer from './ReaderNotesComposer'
 import ReaderAudioBar, { type ReaderAudioController } from './ReaderAudioBar'
@@ -62,7 +63,7 @@ type TextSelection = {
   below: boolean
 }
 
-type Tab = 'Chatbot' | 'Notes' | 'Highlights' | 'Words'
+type Tab = 'Miso' | 'Notes' | 'Highlights' | 'Words'
 
 const noteAge = new Intl.RelativeTimeFormat('en', { style: 'narrow' })
 const noteDate = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' })
@@ -87,6 +88,12 @@ export default function DemoReader({ book, onBack, onRead, onSaveNote, blocks = 
   })
   const [pages, setPages] = useState<ReaderPage[]>([])
   const [tab, setTab] = useState<Tab>('Notes')
+  const [misoReward, setMisoReward] = useState<{ tab: 'Notes' | 'Words' } | null>(null)
+  useEffect(() => {
+    if (!misoReward) return
+    const timeout = window.setTimeout(() => setMisoReward(null), 2000)
+    return () => window.clearTimeout(timeout)
+  }, [misoReward])
   const [fontSize, setFontSize] = useState(() => book.textSize ?? 19)
   const [normalDark, setNormalDark] = useState(false)
   const [focusDark, setFocusDark] = useState(true)
@@ -224,6 +231,7 @@ export default function DemoReader({ book, onBack, onRead, onSaveNote, blocks = 
         await onSaveNote(sourcePage, combined)
         setNotes((previous) => [...previous, { page: sourcePage, text, createdAt: new Date().toISOString() }])
       }
+      setMisoReward({ tab: 'Notes' })
       setNotice(onCreateNote ? 'Note saved.' : 'Note added for this session.')
       return true
     } catch {
@@ -354,11 +362,14 @@ export default function DemoReader({ book, onBack, onRead, onSaveNote, blocks = 
     if (onCreateWord) {
       const saved = await onCreateWord(meaning, request)
       setWords((current) => [...current, saved])
-      return
+    } else {
+      const next = [...words, { ...meaning, page: request.page }]
+      if (book.isDemo) savePreviewWords(book.id, next)
+      setWords(next)
     }
-    const next = [...words, { ...meaning, page: request.page }]
-    if (book.isDemo) savePreviewWords(book.id, next)
-    setWords(next)
+    setTab('Words')
+    setShowNotebook(true)
+    setMisoReward({ tab: 'Words' })
   }
 
   async function deleteWord(word: SavedWord) {
@@ -532,74 +543,81 @@ export default function DemoReader({ book, onBack, onRead, onSaveNote, blocks = 
 
         {!focus && <aside className={`demo-sidebar${showNotebook ? ' demo-sidebar-open' : ''}`} aria-label="Reading notebook">
           <div className="demo-tabs" role="tablist" aria-label="Notebook sections">
-            {(['Chatbot', 'Notes', 'Highlights', 'Words'] as const).map((label) => <button key={label} role="tab" id={`demo-tab-${label}`} aria-controls="demo-notebook-panel" aria-selected={tab === label} onClick={() => setTab(label)}>
-              {label}{label !== 'Chatbot' && ` (${label === 'Notes' ? notes.length : label === 'Highlights' ? highlights.length : words.length})`}
+            {(['Miso', 'Notes', 'Highlights', 'Words'] as const).map((label) => <button key={label} role="tab" id={`demo-tab-${label}`} aria-controls="demo-notebook-panel" aria-selected={tab === label} onClick={() => setTab(label)}>
+              {label}{label !== 'Miso' && ` (${label === 'Notes' ? notes.length : label === 'Highlights' ? highlights.length : words.length})`}
             </button>)}
           </div>
-          <div id="demo-notebook-panel" className="demo-notebook-list" role="tabpanel" aria-labelledby={`demo-tab-${tab}`}>
-            <div hidden={tab !== 'Chatbot'}><ReaderChat bookId={book.id} token={token} isDemo={book.isDemo} active={tab === 'Chatbot'}
-              readUntil={currentReadEnd} /></div>
-            {tab === 'Notes' && notes.map((note, index) => {
-              const timestamp = note.createdAt ? noteTimestamp(note.createdAt) : null
-              return (
-                <div className="demo-note reader-saved-note" key={note.id ?? index}>
-                  <div className="demo-note-meta">
-                    <button type="button" className="reader-note-page" onClick={() => navigateSource(note.page)}>Page {note.page}</button>
-                    <div className="reader-note-details">
-                      {timestamp && <time dateTime={note.createdAt} title={timestamp.title}>{timestamp.label}</time>}
-                      <button type="button" className="demo-delete-note" aria-label="Delete note"
-                        disabled={saving} onClick={() => void deleteNote(index)}>×</button>
+          <div id="demo-notebook-panel" className={`demo-notebook-list${tab === 'Miso' ? ' reader-miso-panel' : ' reader-notebook-with-miso'}`} role="tabpanel" aria-labelledby={`demo-tab-${tab}`}>
+            <div className="reader-miso-slot" hidden={tab !== 'Miso'}><ReaderChat bookId={book.id} token={token} isDemo={book.isDemo} active={tab === 'Miso'}
+              readUntil={currentReadEnd} currentPage={page} completedAt={timer.summary?.endedAt} onSaveNote={saveNote} /></div>
+            {tab === 'Notes' && (
+              <MisoNotebook tab="Notes" hasItems={notes.length > 0}
+                happy={misoReward?.tab === 'Notes'} footer={
+                  <ReaderNotesComposer page={notePage} draft={draft} inputRef={noteInput} notebookOpen={showNotebook}
+                    bookTitle={book.title} pageContent={visiblePage?.fragments.map((fragment) => fragment.text).join('\n') ?? ''} token={token}
+                    saving={saving} onDraftChange={setDraft} onSubmit={addNote} onSaveVoice={saveNote} />
+                }>
+                {notes.map((note, index) => {
+                  const timestamp = note.createdAt ? noteTimestamp(note.createdAt) : null
+                  return (
+                    <div className="demo-note reader-saved-note" key={note.id ?? index}>
+                      <div className="demo-note-meta">
+                        <button type="button" className="reader-note-page" onClick={() => navigateSource(note.page)}>Page {note.page}</button>
+                        <div className="reader-note-details">
+                          {timestamp && <time dateTime={note.createdAt} title={timestamp.title}>{timestamp.label}</time>}
+                          <button type="button" className="demo-delete-note" aria-label="Delete note"
+                            disabled={saving} onClick={() => void deleteNote(index)}>×</button>
+                        </div>
+                      </div>
+                      <p>{note.text}</p>
                     </div>
+                  )
+                })}
+              </MisoNotebook>
+            )}
+            {tab === 'Highlights' && (
+              <MisoNotebook tab="Highlights" hasItems={highlights.length > 0}>
+                <div className="demo-highlight-filters" role="group" aria-label="Filter by color">
+                  <span>Filter by color</span>
+                  <div className="demo-highlight-swatches">
+                    <button type="button" className="demo-highlight-all" aria-pressed={highlightFilter === 'all'}
+                      onClick={() => setHighlightFilter('all')}>All</button>
+                    {highlightColors.map((color) => (
+                      <button key={color} type="button" className={`demo-highlight-swatch demo-mark-${color}`}
+                        aria-label={`Filter ${color} highlights`} title={`Filter ${color} highlights`}
+                        aria-pressed={highlightFilter === color} onClick={() => setHighlightFilter(color)} />
+                    ))}
                   </div>
-                  <p>{note.text}</p>
                 </div>
-              )
-            })}
-            {tab === 'Highlights' && <>
-              <div className="demo-highlight-filters" role="group" aria-label="Filter by color">
-                <span>Filter by color</span>
-                <div className="demo-highlight-swatches">
-                  <button type="button" className="demo-highlight-all" aria-pressed={highlightFilter === 'all'}
-                    onClick={() => setHighlightFilter('all')}>All</button>
-                  {highlightColors.map((color) => (
-                    <button key={color} type="button" className={`demo-highlight-swatch demo-mark-${color}`}
-                      aria-label={`Filter ${color} highlights`} title={`Filter ${color} highlights`}
-                      aria-pressed={highlightFilter === color} onClick={() => setHighlightFilter(color)} />
-                  ))}
-                </div>
-              </div>
-              {visibleHighlights.length === 0 && (
-                <p className="demo-highlight-empty">{highlightFilter === 'all' ? 'No highlights yet.' : `No ${highlightFilter} highlights yet.`}</p>
-              )}
-              {visibleHighlights.map((highlight) => {
-                const block = blocks.find((item) => highlight.anchorId ? item.anchorId === highlight.anchorId : item.id === highlight.blockId)
-                return (
-                  <div className={`demo-highlight-card demo-mark-${highlight.color}`}
-                    key={highlight.id ?? `${highlight.blockId}:${highlight.start}:${highlight.end}`}>
-                    <div className="demo-highlight-meta">
-                      {block ? (
-                        <button type="button" className="demo-highlight-page" onClick={() => {
-                          userMoved.current = true
-                          setAnchor({ blockId: block.id, offset: highlight.start })
-                          setSelection(null)
-                          setShowNotebook(false)
-                        }}>Page {highlight.page}</button>
-                      ) : <span className="demo-highlight-page">Page {highlight.page}</span>}
-                      <button type="button" className="demo-highlight-remove" aria-label="Remove highlight"
-                        onClick={() => void removeHighlight(highlight)}>×</button>
+                {visibleHighlights.length === 0 && (
+                  <p className="demo-highlight-empty">{highlightFilter === 'all' ? 'No highlights yet.' : `No ${highlightFilter} highlights yet.`}</p>
+                )}
+                {visibleHighlights.map((highlight) => {
+                  const block = blocks.find((item) => highlight.anchorId ? item.anchorId === highlight.anchorId : item.id === highlight.blockId)
+                  return (
+                    <div className={`demo-highlight-card demo-mark-${highlight.color}`}
+                      key={highlight.id ?? `${highlight.blockId}:${highlight.start}:${highlight.end}`}>
+                      <div className="demo-highlight-meta">
+                        {block ? (
+                          <button type="button" className="demo-highlight-page" onClick={() => {
+                            userMoved.current = true
+                            setAnchor({ blockId: block.id, offset: highlight.start })
+                            setSelection(null)
+                            setShowNotebook(false)
+                          }}>Page {highlight.page}</button>
+                        ) : <span className="demo-highlight-page">Page {highlight.page}</span>}
+                        <button type="button" className="demo-highlight-remove" aria-label="Remove highlight"
+                          onClick={() => void removeHighlight(highlight)}>×</button>
+                      </div>
+                      <blockquote>“{highlight.text}”</blockquote>
                     </div>
-                    <blockquote>“{highlight.text}”</blockquote>
-                  </div>
-                )
-              })}
-            </>}
+                  )
+                })}
+              </MisoNotebook>
+            )}
             {tab === 'Words' && <SavedWordsPanel words={words} onLookup={(word) => requestMeaning(word, page)}
-              onPronounce={(word) => speakText(word, 'en')} onPage={navigateSource} onDelete={deleteWord} />}
+              onPronounce={(word) => speakText(word, 'en')} onPage={navigateSource} onDelete={deleteWord} happy={misoReward?.tab === 'Words'} />}
           </div>
-          {tab === 'Highlights' && <p className="demo-highlight-hint">Select any text in the book to highlight it.</p>}
-          {tab === 'Notes' && <ReaderNotesComposer page={notePage} draft={draft} inputRef={noteInput} notebookOpen={showNotebook}
-            bookTitle={book.title} pageContent={visiblePage?.fragments.map((fragment) => fragment.text).join('\n') ?? ''} token={token}
-            saving={saving} onDraftChange={setDraft} onSubmit={addNote} onSaveVoice={saveNote} />}
         </aside>}
       </main>
       {timer.summary && <ReadingTimerSummary summary={timer.summary} onBreak={leaveReader} onContinue={timer.dismissSummary} />}

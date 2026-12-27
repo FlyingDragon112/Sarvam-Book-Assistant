@@ -1,0 +1,103 @@
+.demo-notebook-list.reader-notebook-with-miso {
+  display: flex;
+  overflow: hidden;
+}
+
+.miso-notebook {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.miso-notebook-scroll {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 2px 2px 5px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.miso-notebook-scroll > * {
+  flex-shrink: 0;
+}
+
+.miso-notebook-empty {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  margin-block: auto;
+  padding: 8px 0;
+}
+
+.miso-notebook-perch {
+  display: grid;
+  flex: 0 0 128px;
+  grid-template-columns: minmax(0, 1fr) 128px;
+  align-items: center;
+  gap: 4px;
+  border-bottom: 1px solid var(--reader-line);
+}
+
+.miso-notebook-perch .miso-reading {
+  grid-column: 2;
+  grid-row: 1;
+  transform: translateY(8px);
+}
+
+.miso-notebook-bubble {
+  position: relative;
+  width: fit-content;
+  max-width: min(100%, 205px);
+  margin-inline: 4px;
+  padding: 7px 8px;
+  border: 2px solid #23213a;
+  background: #fff7e5;
+  color: #23213a;
+  box-shadow: 2px 2px #23213a;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.miso-notebook-bubble::after {
+  position: absolute;
+  right: 12px;
+  bottom: -6px;
+  width: 6px;
+  height: 6px;
+  border-right: 2px solid #23213a;
+  border-bottom: 2px solid #23213a;
+  background: inherit;
+  content: '';
+}
+
+.miso-notebook-perch .miso-notebook-bubble {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: end;
+}
+
+.miso-notebook-perch .miso-notebook-bubble::after {
+  top: 12px;
+  right: -6px;
+  bottom: auto;
+}
+
+.miso-notebook-footer {
+  flex: 0 0 auto;
+  min-width: 0;
+  padding-top: 4px;
+}
+
+.miso-notebook-footer .reader-notes-composer .demo-note-form {
+  padding-top: 5px;
+  border-top: 0;
+}
+
+.miso-notebook-footer .reader-dictation {
+  max-height: min(215px, 40dvh);
+}
