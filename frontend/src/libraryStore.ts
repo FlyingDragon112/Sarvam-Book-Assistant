@@ -14,13 +14,14 @@ export type Book = {
   readingDays: string[]
   notes: Record<number, string>
   isDemo?: boolean
+  sampleId?: string
   lastAnchor?: ReadPosition | null
   textSize?: number
 }
 
 export function cloudBookToBook(book: CloudBook, owner: string): Book {
   return {
-    id: book.id, owner, title: book.title,
+    id: book.id, owner, title: book.title, sampleId: book.sample_id,
     file: new File([], 'cloud.pdf', { type: 'application/pdf' }),
     pageCount: book.total_pdf_pages, page: book.last_source_page, lastAnchor: book.last_text_anchor,
     textSize: book.text_size ?? book.last_text_anchor?.font_size ?? 19,

@@ -20,6 +20,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, EmailStr, Field, Secr
 import requests
 import httpx
 from sarvamai.core.api_error import ApiError as SarvamApiError
+from backend import sample_books
 from backend.sarvam_client import create_sarvam_client, parse_request
 from pypdf import PdfReader, PdfWriter
 from pypdf.errors import PdfReadError
@@ -1039,7 +1040,11 @@ def list_books(user: DatabaseUser, limit: int, offset: int) -> list[dict]:
 def _book_response(book: dict) -> dict:
     anchor = book.get("last_text_anchor")
     size = anchor.get("font_size", 19) if isinstance(anchor, dict) else 19
-    return {**book, "text_size": size if type(size) is int and 15 <= size <= 30 else 19}
+    response = {**book, "text_size": size if type(size) is int and 15 <= size <= 30 else 19}
+    sample_id = sample_books.matching_sample_id(book.get("user_id", ""), book.get("id", ""), book.get("pdf_storage_path", ""))
+    if sample_id is not None:
+        response["sample_id"] = sample_id
+    return response
 
 
 def get_book(user: DatabaseUser, book_id: UUID) -> dict:
@@ -1053,6 +1058,29 @@ def create_book(user: DatabaseUser, details: BookCreate) -> dict:
         raise HTTPException(422, "pdf_storage_path must be under your user ID folder.")
     return _require_row(_db_request(user.token, "books", "POST",
         body={**details.model_dump(), "user_id": user.user_id}))
+
+
+def start_sample_book(user: DatabaseUser, sample_id: str) -> dict:
+    sample = sample_books.CATALOG.get(sample_id)
+    if sample is None:
+        raise HTTPException(404, "Sample book not found.")
+    book_id = sample_books.sample_copy_id(user.user_id, sample_id)
+    try:
+        return get_book(user, book_id)
+    except HTTPException as error:
+        if error.status_code != 404:
+            raise
+
+    try:
+        count = len(PdfReader(sample_books.PDF_DIRECTORY / f"{sample_id}.pdf").pages)
+    except (OSError, PdfReadError, ValueError):
+        raise HTTPException(503, "This sample PDF is temporarily unavailable.") from None
+    rows = _db_request(user.token, "books", "POST", params={"on_conflict": "id"}, body={
+        "id": str(book_id), "user_id": user.user_id, "title": sample["title"],
+        "pdf_storage_path": sample_books.sample_copy_path(user.user_id, sample_id), "total_pdf_pages": count,
+    }, prefer="resolution=ignore-duplicates,return=representation")
+    # A parallel request can win the insert. Reuse its row and keep its progress.
+    return _book_response(rows[0]) if rows else get_book(user, book_id)
 
 
 def update_book(user: DatabaseUser, book_id: UUID, details: BookUpdate) -> dict:
@@ -1363,9 +1391,15 @@ def load_reader_window(user: DatabaseUser, book_id: UUID, details: LoadWindowReq
                     path = str(book["pdf_storage_path"])
                     if not path.startswith(f"{user.user_id}/"):
                         raise HTTPException(403, "The PDF does not belong to this user.")
-                    data = _storage_request(user, "GET", f"object/authenticated/books/{quote(path, safe='/')}").content
+                    sample_pdf = sample_books.bundled_pdf(user.user_id, book_id, path)
                     try:
-                        pdf = PdfReader(io.BytesIO(data))
+                        if sample_pdf is not None:
+                            pdf = PdfReader(sample_pdf)
+                        else:
+                            data = _storage_request(user, "GET", f"object/authenticated/books/{quote(path, safe='/')}").content
+                            pdf = PdfReader(io.BytesIO(data))
+                    except OSError:
+                        raise HTTPException(503, "This sample PDF is temporarily unavailable.") from None
                     except (PdfReadError, ValueError):
                         raise HTTPException(422, "The saved PDF could not be read.") from None
                 if number > len(pdf.pages):
