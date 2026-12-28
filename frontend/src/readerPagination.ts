@@ -3,7 +3,7 @@ import { demoPages } from './demoBook'
 export const lineHeights = { Compact: 1.45, Normal: 1.7, Relaxed: 1.95 }
 export type LineSpacing = keyof typeof lineHeights
 
-export type ReaderBlock = { id: number; anchorId?: string; sourcePage: number; text: string; start: number; heading: boolean }
+export type ReaderBlock = { id: number; anchorId?: string; sourcePage: number; text: string; start: number; heading: boolean; layoutTag?: string }
 export type ReaderFragment = ReaderBlock & { blockOffset: number; end: number }
 export type ReaderPage = { fragments: ReaderFragment[]; start: number; end: number }
 

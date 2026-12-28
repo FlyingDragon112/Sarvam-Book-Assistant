@@ -1,5 +1,5 @@
 [
-  { "id": "alchemist", "title": "The Alchemist", "author": "Paulo Coelho", "color": "yellow" },
-  { "id": "tuesdays-with-morrie", "title": "Tuesdays with Morrie", "author": "Mitch Albom", "color": "teal" },
-  { "id": "hamlet", "title": "Hamlet", "author": "William Shakespeare", "color": "lavender" }
+  { "id": "alice-in-wonderland", "title": "Alice's Adventures in Wonderland", "author": "Lewis Carroll", "color": "yellow" },
+  { "id": "the-secret-garden", "title": "The Secret Garden", "author": "Frances Hodgson Burnett", "color": "teal" },
+  { "id": "treasure-island", "title": "Treasure Island", "author": "Robert Louis Stevenson", "color": "lavender" }
 ]

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react'
 import Brand from './Brand'
+import DeleteBookDialog from './DeleteBookDialog'
 import DemoReader from './DemoReader'
 import PdfReader from './PdfReader'
 import ProfilePage from './ProfilePage'
@@ -38,7 +39,7 @@ function BookCover({ color }: { color: string }) {
   )
 }
 
-function LibraryBookCard({ title, color, status, detail, subtitle, onClick, disabled }: {
+function LibraryBookCard({ title, color, status, detail, subtitle, onClick, disabled, onDelete, deleting, deleteDisabled }: {
   title: string
   color: string
   status: string
@@ -46,9 +47,12 @@ function LibraryBookCard({ title, color, status, detail, subtitle, onClick, disa
   subtitle?: string
   onClick: () => void
   disabled?: boolean
+  onDelete?: () => void
+  deleting?: boolean
+  deleteDisabled?: boolean
 }) {
   return (
-    <li>
+    <li className="library-book-item">
       <button className="library-card book-card" type="button" onClick={onClick} disabled={disabled}>
         <BookCover color={color} />
         <h3>{title}</h3>
@@ -58,6 +62,8 @@ function LibraryBookCard({ title, color, status, detail, subtitle, onClick, disa
           {detail && <span>{detail}</span>}
         </span>
       </button>
+      {onDelete && <button type="button" className="library-delete-book" aria-label={`Delete ${title}`}
+        title="Delete book" disabled={deleteDisabled} onClick={onDelete}>{deleting ? '…' : '×'}</button>}
     </li>
   )
 }
@@ -115,6 +121,9 @@ function LibraryContent({ owner, name, email, accessToken, profilePreview = fals
   const [cloudSessions, setCloudSessions] = useState<ReadingSession[]>([])
   const [loading, setLoading] = useState(true)
   const [uploading, setUploading] = useState(false)
+  const [deletingBookId, setDeletingBookId] = useState<string | null>(null)
+  const [bookToDelete, setBookToDelete] = useState<Book | null>(null)
+  const deleteBusy = useRef(false)
   const [dragOver, setDragOver] = useState(false)
   const [error, setError] = useState('')
   const [shelf, setShelf] = useState<{ personal: 'reading' | 'finished'; samples: boolean }>({ personal: 'reading', samples: false })
@@ -251,6 +260,23 @@ function LibraryContent({ owner, name, email, accessToken, profilePreview = fals
     setError('Recap audio is not available yet.')
   }
 
+  async function deleteBook(book: Book) {
+    if (deleteBusy.current) return
+    if (!book.isDemo && !accessToken) throw new Error('Sign in to delete a saved book.')
+    deleteBusy.current = true
+    setDeletingBookId(book.id)
+    setError('')
+    try {
+      if (!book.isDemo) await apiRequest<void>(`/books/${book.id}`, accessToken!, { method: 'DELETE' })
+      setBooks((current) => current.filter((item) => item.id !== book.id))
+      setCloudSessions((current) => current.filter((session) => session.bookId !== book.id))
+      setBookToDelete(null)
+    } finally {
+      deleteBusy.current = false
+      setDeletingBookId(null)
+    }
+  }
+
   function openBook(id: string) {
     if (!books.find((book) => book.id === id)?.isDemo && !accessToken) {
       setError('Sign in to open your saved books.')
@@ -294,6 +320,8 @@ function LibraryContent({ owner, name, email, accessToken, profilePreview = fals
                 {filteredBooks.map((book) => {
                   const notes = Object.keys(book.notes).length
                   return <LibraryBookCard key={book.id} title={book.title} color={bookColor(book)}
+                    onDelete={() => setBookToDelete(book)} deleting={deletingBookId === book.id}
+                    deleteDisabled={deletingBookId !== null} disabled={deletingBookId !== null}
                     status={book.lastReadAt === null ? 'Ready to read' : `p. ${book.page}`}
                     subtitle={book.isDemo ? 'Demo · 3 sample pages' : undefined}
                     detail={book.isDemo ? `${notes} ${notes === 1 ? 'note' : 'notes'}` : 'Saved to library'}
@@ -442,10 +470,12 @@ function LibraryContent({ owner, name, email, accessToken, profilePreview = fals
           </>
         )}
         {section === 'library' && !loading && <div className="profile-bottom-grid library-reading-panels">
-          <BookJournal token={accessToken} />
+          <BookJournal key={books.map((book) => book.id).join(',')} token={accessToken} />
           <ProfileReadingList token={accessToken} onOpen={() => showSection('reading-list')} />
         </div>}
       </main>
+      {bookToDelete && <DeleteBookDialog title={bookToDelete.title} onCancel={() => setBookToDelete(null)}
+        onConfirm={() => deleteBook(bookToDelete)} />}
     </div>
   )
 }

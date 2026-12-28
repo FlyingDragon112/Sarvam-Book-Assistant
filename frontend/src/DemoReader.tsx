@@ -1,8 +1,9 @@
-import { useEffect, useEffectEvent, useRef, useState, type CSSProperties, type FormEvent } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { lineHeights, paginateReader, readerBlocks as demoBlocks, type ReaderBlock, type ReaderFragment, type ReaderPage, type LineSpacing } from './readerPagination'
 import type { Book } from './libraryStore'
 import type { ReadCursor, TextAnchor } from './apiClient'
 import ReaderChat from './ReaderChat'
+import { chapterAt, readerChapters } from './readerChapters'
 import BookReviewDialog from './BookReviewDialog'
 import type { BookReviewDraft } from './bookReviews'
 import MisoNotebook from './MisoNotebook'
@@ -138,6 +139,8 @@ export default function DemoReader({ book, onBack, onRead, onSaveNote, blocks = 
   const followingPage = pages.findIndex((item) => item.fragments.some((fragment) => fragment.id > anchor.blockId))
   const pageIndex = exactPage >= 0 ? exactPage : followingPage >= 0 ? followingPage : Math.max(0, pages.length - 1)
   const visiblePage = pages[pageIndex]
+  const chapters = useMemo(() => readerChapters(blocks, book.title), [blocks, book.title])
+  const currentChapter = chapterAt(chapters, visiblePage?.fragments[0])
   const atBookEnd = Boolean(visiblePage && !hasMore && pageIndex === pages.length - 1
     && visiblePage.fragments.at(-1)?.sourcePage === book.pageCount)
   const page = visiblePage?.fragments.find((fragment) => !fragment.heading)?.sourcePage ?? book.page
@@ -522,7 +525,10 @@ export default function DemoReader({ book, onBack, onRead, onSaveNote, blocks = 
       <header className="demo-reader-header">
         {!focus && <>
           <button className="demo-plain" onClick={leaveReader}>← <span>Library</span></button>
-          <div className="demo-reader-title"><strong>{book.title}</strong>{book.isDemo && <span>Demo book</span>}</div>
+          <div className="demo-reader-title"><strong>{book.title}</strong>
+            {currentChapter && <span className="reader-current-chapter" aria-label="Current chapter" title={currentChapter.label} aria-live="polite">{currentChapter.label}</span>}
+            {book.isDemo && <span>Demo book</span>}
+          </div>
         </>}
         <div className="demo-reader-tools">
           <button type="button" className="demo-pill" aria-expanded={showAudio} aria-controls="reader-page-audio"

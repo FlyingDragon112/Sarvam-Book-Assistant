@@ -17,7 +17,7 @@ function contentBlocks(pages: ParsedPage[]): ReaderBlock[] {
     const blocks = raw.length ? raw : [{ block_id: `p${page.page_num_pdf}-empty`, text: `No readable text was found on PDF page ${page.page_num_pdf}.`, layout_tag: 'paragraph' }]
     return blocks.map((block, index) => {
       const result = { id: page.page_num_pdf * 100000 + index, anchorId: block.block_id,
-        sourcePage: page.page_num_pdf, text: block.text, start: offset,
+        sourcePage: page.page_num_pdf, text: block.text, start: offset, layoutTag: block.layout_tag,
         heading: ['headline', 'chapter-title', 'section-title', 'sub-headline'].includes(block.layout_tag ?? '') }
       offset += block.text.length + 1
       return result
