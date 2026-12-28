@@ -8,6 +8,7 @@ import ProfileReadingList from './ProfileReadingList'
 import SocialPage, { ReadingListPage } from './SocialPage'
 import ReadingPetProvider from './ReadingPetProvider'
 import LibraryMiso from './LibraryMiso'
+import sampleBooks from './sampleBooks.json'
 import { currentReadingStreak, loadCloudReadingSessions, mergeBookActivity, mergeReadingSessions, readReadingSessions, type ReadingSession } from './readingSessions'
 import { readProfilePreferences, saveProfilePreferences, type ProfilePreferences } from './profileData'
 import { apiRequest, type CloudBook } from './apiClient'
@@ -23,13 +24,41 @@ const starterSteps = [
 const coverColors = ['teal', 'coral', 'yellow', 'lavender']
 const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 
-function BookCover({ book }: { book: Book }) {
-  const color = coverColors[book.id.charCodeAt(0) % coverColors.length]
+function bookColor(book: Book) {
+  return sampleBooks.find(({ id }) => id === book.sampleId)?.color
+    ?? coverColors[book.id.charCodeAt(0) % coverColors.length]
+}
+
+function BookCover({ color }: { color: string }) {
   return (
     <span className={`library-cover library-cover-${color}`} aria-hidden="true">
       <span className="cover-dot" />
       <span className="cover-lines" />
     </span>
+  )
+}
+
+function LibraryBookCard({ title, color, status, detail, subtitle, onClick, disabled }: {
+  title: string
+  color: string
+  status: string
+  detail?: string
+  subtitle?: string
+  onClick: () => void
+  disabled?: boolean
+}) {
+  return (
+    <li>
+      <button className="library-card book-card" type="button" onClick={onClick} disabled={disabled}>
+        <BookCover color={color} />
+        <h3>{title}</h3>
+        {subtitle && <span className="book-card-meta">{subtitle}</span>}
+        <span className="book-card-meta">
+          <span>{status}</span>
+          {detail && <span>{detail}</span>}
+        </span>
+      </button>
+    </li>
   )
 }
 
@@ -88,7 +117,8 @@ function LibraryContent({ owner, name, email, accessToken, profilePreview = fals
   const [uploading, setUploading] = useState(false)
   const [dragOver, setDragOver] = useState(false)
   const [error, setError] = useState('')
-  const [filter, setFilter] = useState<'reading' | 'finished'>('reading')
+  const [shelf, setShelf] = useState<{ personal: 'reading' | 'finished'; samples: boolean }>({ personal: 'reading', samples: false })
+  const [openingSample, setOpeningSample] = useState<string | null>(null)
   const [activeBookId, setActiveBookId] = useState<string | null>(null)
   const [section, setSection] = useState<'library' | 'social' | 'profile' | 'reading-list'>(profilePreview ? 'profile' : 'library')
   const [misoWaved, setMisoWaved] = useState(false)
@@ -97,6 +127,7 @@ function LibraryContent({ owner, name, email, accessToken, profilePreview = fals
   const profileEmail = email || (profilePreview ? 'aarav.mehta@example.com' : undefined)
   const fileInput = useRef<HTMLInputElement>(null)
   const uploadBusy = useRef(false)
+  const sampleBusy = useRef(false)
   const activeBook = books.find(({ id }) => id === activeBookId)
   const firstName = profileName.trim().split(/\s+/u)[0]
   const recent = books.filter((book) => !book.finished && book.lastReadAt !== null)
@@ -106,7 +137,7 @@ function LibraryContent({ owner, name, email, accessToken, profilePreview = fals
   const waitingBook = recent ?? books.find((book) => !book.finished)
   const librarian = <LibraryMiso books={books} currentBook={waitingBook} readToday={readToday}
     waved={misoWaved} onWave={setMisoWaved} onOpenBook={openBook} />
-  const filteredBooks = books.filter((book) => book.finished === (filter === 'finished'))
+  const filteredBooks = books.filter((book) => book.finished === (shelf.personal === 'finished'))
     .sort((a, b) => b.addedAt - a.addedAt)
   const recap = recent ? Object.values(recent.notes).join(' ') : ''
 
@@ -139,7 +170,7 @@ function LibraryContent({ owner, name, email, accessToken, profilePreview = fals
   }, [owner, accessToken])
 
   async function importFiles(files: File[]) {
-    if (!files.length || loading || uploadBusy.current) return
+    if (!files.length || loading || uploadBusy.current || sampleBusy.current) return
     if (!accessToken) { setError('Sign in to upload and save a PDF.'); return }
     uploadBusy.current = true
     setUploading(true)
@@ -161,7 +192,30 @@ function LibraryContent({ owner, name, email, accessToken, profilePreview = fals
     uploadBusy.current = false
     setUploading(false)
     setError(failures.join(' '))
-    if (firstUploaded) { setFilter('reading'); setActiveBookId(firstUploaded) }
+    if (firstUploaded) { setShelf({ personal: 'reading', samples: false }); setActiveBookId(firstUploaded) }
+  }
+
+  async function startSample(sampleId: string) {
+    if (loading || sampleBusy.current || uploadBusy.current) return
+    if (!accessToken) { setError('Sign in to start a sample and save your reading progress.'); return }
+    const saved = books.find((book) => book.sampleId === sampleId)
+    if (saved) { openBook(saved.id); return }
+
+    sampleBusy.current = true
+    setOpeningSample(sampleId)
+    setError('')
+    try {
+      const row = await apiRequest<CloudBook>(`/books/samples/${sampleId}`, accessToken, { method: 'POST' })
+      const book = cloudBookToBook(row, owner)
+      setBooks((current) => current.some((item) => item.id === book.id) ? current : [book, ...current])
+      setShelf({ personal: book.finished ? 'finished' : 'reading', samples: false })
+      setActiveBookId(book.id)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Couldn’t open this sample. Try again.')
+    } finally {
+      sampleBusy.current = false
+      setOpeningSample(null)
+    }
   }
 
   function dropFiles(event: DragEvent) {
@@ -214,9 +268,72 @@ function LibraryContent({ owner, name, email, accessToken, profilePreview = fals
 
   const uploadButton = (
     <button className="auth-button primary-button library-upload" type="button"
-      disabled={loading || uploading} onClick={() => fileInput.current?.click()}>
+      disabled={loading || uploading || openingSample !== null} onClick={() => fileInput.current?.click()}>
       <span aria-hidden="true">↑</span> {uploading ? 'Uploading PDF…' : 'Upload PDF'}
     </button>
+  )
+
+  const bookShelf = (
+    <section className="library-books" aria-labelledby="books-title">
+      <div className="books-heading">
+        <h2 id="books-title">My books <span className="books-count">{books.length}</span></h2>
+        <div className="library-filters" role="group" aria-label="Filter my books">
+          <button type="button" aria-pressed={!shelf.samples && shelf.personal === 'reading'}
+            onClick={() => setShelf({ personal: 'reading', samples: false })}>Reading</button>
+          <button type="button" aria-pressed={!shelf.samples && shelf.personal === 'finished'}
+            onClick={() => setShelf({ personal: 'finished', samples: false })}>Finished</button>
+          <button type="button" aria-pressed={shelf.samples}
+            onClick={() => setShelf((current) => ({ ...current, samples: true }))}>Samples</button>
+        </div>
+      </div>
+      <div className="library-books-layout">
+        <div className="library-book-shelf">
+          <div className={shelf.samples ? 'library-shelf-underlay' : undefined} inert={shelf.samples}>
+            {filteredBooks.length ? (
+              <ul className="books-grid">
+                {filteredBooks.map((book) => {
+                  const notes = Object.keys(book.notes).length
+                  return <LibraryBookCard key={book.id} title={book.title} color={bookColor(book)}
+                    status={book.lastReadAt === null ? 'Ready to read' : `p. ${book.page}`}
+                    subtitle={book.isDemo ? 'Demo · 3 sample pages' : undefined}
+                    detail={book.isDemo ? `${notes} ${notes === 1 ? 'note' : 'notes'}` : 'Saved to library'}
+                    onClick={() => openBook(book.id)} />
+                })}
+              </ul>
+            ) : books.length === 0 && shelf.personal === 'reading' ? (
+              <section className="library-guide" aria-labelledby="library-guide-title">
+                <h2 id="library-guide-title">Explore our Sample books or upload your pdf to read</h2>
+                <ol>
+                  {starterSteps.map(({ title, description, color }, index) => (
+                    <li className="library-card" key={title}>
+                      <span className={`library-guide-number library-cover-${color}`} aria-hidden="true">{index + 1}</span>
+                      <div><h3>{title}</h3><p>{description}</p></div>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            ) : (
+              <p className="library-card books-empty">{shelf.personal === 'finished' ? 'Finished books will appear here.' : 'Add another PDF to start reading.'}</p>
+            )}
+          </div>
+          {shelf.samples && (
+            <div className="library-shelf-samples">
+              <ul className="books-grid library-sample-grid" aria-label="Sample books">
+                {sampleBooks.map((sample) => {
+                  const saved = books.find((book) => book.sampleId === sample.id)
+                  const status = openingSample === sample.id ? 'Opening…' : saved ? 'Resume' : 'Start Reading'
+                  const detail = saved?.lastReadAt ? `p. ${saved.page}` : sample.author
+                  return <LibraryBookCard key={sample.id} title={sample.title} color={sample.color}
+                    status={status} detail={detail} disabled={uploading || openingSample !== null}
+                    onClick={() => void startSample(sample.id)} />
+                })}
+              </ul>
+            </div>
+          )}
+        </div>
+        {librarian}
+      </div>
+    </section>
   )
 
   if (activeBook?.isDemo) {
@@ -288,20 +405,7 @@ function LibraryContent({ owner, name, email, accessToken, profilePreview = fals
               {uploadButton}
               <p>PDF files only</p>
             </div>
-            <div className="library-books-layout">
-              <section className="library-guide" aria-labelledby="library-guide-title">
-                <h2 id="library-guide-title">What happens next</h2>
-                <ol>
-                  {starterSteps.map(({ title, description, color }, index) => (
-                    <li className="library-card" key={title}>
-                      <span className={`library-guide-number library-cover-${color}`} aria-hidden="true">{index + 1}</span>
-                      <div><h3>{title}</h3><p>{description}</p></div>
-                    </li>
-                  ))}
-                </ol>
-              </section>
-              {librarian}
-            </div>
+            {bookShelf}
           </section>
         ) : (
           <>
@@ -312,7 +416,7 @@ function LibraryContent({ owner, name, email, accessToken, profilePreview = fals
             <div className="library-dashboard" aria-label="Your reading overview">
               {recent && (
                 <section className="library-card continue-card" aria-label="Continue reading">
-                  <BookCover book={recent} />
+                  <BookCover color={bookColor(recent)} />
                   <div className="continue-details">
                     <div className="continue-meta">
                       <p>Continue reading</p>
@@ -334,42 +438,7 @@ function LibraryContent({ owner, name, email, accessToken, profilePreview = fals
               )}
               <ReadingStats books={books} />
             </div>
-            <section className="library-books" aria-labelledby="books-title">
-              <div className="books-heading">
-                <h2 id="books-title">My books <span className="books-count">{books.length}</span></h2>
-                <div className="library-filters" role="group" aria-label="Filter my books">
-                  <button type="button" aria-pressed={filter === 'reading'} onClick={() => setFilter('reading')}>Reading</button>
-                  <button type="button" aria-pressed={filter === 'finished'} onClick={() => setFilter('finished')}>Finished</button>
-                </div>
-              </div>
-              <div className="library-books-layout">
-                <div>
-                  {filteredBooks.length ? (
-                    <ul className="books-grid">
-                      {filteredBooks.map((book) => {
-                        const notes = Object.keys(book.notes).length
-                        return (
-                          <li key={book.id}>
-                            <button className="library-card book-card" type="button" onClick={() => openBook(book.id)}>
-                              <BookCover book={book} />
-                              <h3>{book.title}</h3>
-                              {book.isDemo && <span className="book-card-meta">Demo · 3 sample pages</span>}
-                              <span className="book-card-meta">
-                                <span>{book.lastReadAt === null ? 'Ready to read' : `p. ${book.page}`}</span>
-                                <span>{book.isDemo ? `${notes} ${notes === 1 ? 'note' : 'notes'}` : 'Saved to library'}</span>
-                              </span>
-                            </button>
-                          </li>
-                        )
-                      })}
-                    </ul>
-                  ) : (
-                    <p className="library-card books-empty">{filter === 'finished' ? 'Finished books will appear here.' : 'Add another PDF to start reading.'}</p>
-                  )}
-                </div>
-                {librarian}
-              </div>
-            </section>
+            {bookShelf}
           </>
         )}
         {section === 'library' && !loading && <div className="profile-bottom-grid library-reading-panels">

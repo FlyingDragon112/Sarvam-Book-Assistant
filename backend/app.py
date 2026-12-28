@@ -128,6 +128,11 @@ def list_books(limit: int = Query(50, ge=1, le=100), offset: int = Query(0, ge=0
     return api_functions.list_books(user, limit, offset)
 
 
+@api.post("/books/samples/{sample_id}", tags=["Books"])
+def start_sample_book(sample_id: str, user: api_functions.DatabaseUser = Depends(current_database_user)):
+    return api_functions.start_sample_book(user, sample_id)
+
+
 @api.post("/books/upload", status_code=201, tags=["Books"])
 def upload_pdf(file: UploadFile = File(...), user: api_functions.DatabaseUser = Depends(current_database_user)):
     try:

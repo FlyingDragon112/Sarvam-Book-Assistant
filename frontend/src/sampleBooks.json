@@ -1,0 +1,5 @@
+[
+  { "id": "alchemist", "title": "The Alchemist", "author": "Paulo Coelho", "color": "yellow" },
+  { "id": "tuesdays-with-morrie", "title": "Tuesdays with Morrie", "author": "Mitch Albom", "color": "teal" },
+  { "id": "hamlet", "title": "Hamlet", "author": "William Shakespeare", "color": "lavender" }
+]
