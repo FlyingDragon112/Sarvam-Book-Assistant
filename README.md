@@ -1,5 +1,7 @@
 # Pageling — Reading Book Companion
 
+**[Try the live app](https://sarvam-book-assistant.vercel.app/)** · **[Watch the demo](https://youtu.be/Hz6aym_BUQk)**
+
 Deploy the frontend and backend together under one URL: [Vercel deployment guide](VERCEL.md).
 
 ### Read at your pace. Listen in your language. Keep what matters.
