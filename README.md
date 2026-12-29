@@ -8,7 +8,7 @@ Pageling turns a PDF into a comfortable, interactive reading experience. Read wi
 
 Built for the [Sarvam AI Year-End Hackathon](https://www.sarvam.ai/year-end-hackathon), Pageling brings together document understanding, multilingual language models, speech, and dictation to make reading more accessible and help readers build a lasting habit.
 
-**Working today:** Document AI PDF reading, Sarvam 105B meanings and book chat, Prism relevance checks, Bulbul narration, Dictate voice notes, and Saaras chatbot voice input. **Coming next:** voice journals and personalized recommendations.
+**Working today:** Document AI PDF reading, Sarvam 105B meanings and book chat, Prism relevance checks, Bulbul narration, Dictate voice notes and reviews, Saaras chatbot voice input, Social reviews, Read Next, and chapter tracking. **Coming next:** personalized recommendations.
 
 ## From a PDF to a reading companion
 
@@ -27,6 +27,7 @@ Built for the [Sarvam AI Year-End Hackathon](https://www.sarvam.ai/year-end-hack
 - **Start with five PDF pages.** More pages are processed as you read ahead, and completed pages are cached rather than processed again.
 - **Keep your place:** reopen a book at your saved reading position, with your preferred text size restored for that book.
 - **See real progress:** the page label and progress bar use the original PDF page count.
+- **Track your chapter:** the reader shows the current chapter when it can identify chapter headings in the extracted text.
 - **Make reading comfortable** with light and dark themes, brightness, line spacing, and a focus mode with a reading timer.
 
 The current reader focuses on text. PDF images are omitted, and reflow intentionally changes the original page layout.
@@ -88,6 +89,12 @@ The voice flow is **record → stop → review the transcript → send → recei
 
 Personal onboarding captures your reading goals and preferences. Your library keeps books and their reading state together, while the profile brings reading activity, totals, streaks, and weekly goals into a compact dashboard. Persistent sign-in lets you return after refreshing without signing in again.
 
+### Review, discover, and plan your next read
+
+- **Voice reviews:** finish a book, choose a whole-star rating, and write or record a review using Dictate. Review and edit the transcript before submitting. Reviews are saved separately from notes and appear in **My Journal** in your library.
+- **Social:** browse book reviews, search by book title or author, and sort by rating or title. Open a card to see the full review, reviewer, book, author, and rating.
+- **Read Next:** add a book from a Social review to your personal Read Next list, available in your library.
+
 ## Powered by Sarvam AI
 
 | Product | Role in Pageling | Status |
@@ -95,7 +102,7 @@ Personal onboarding captures your reading goals and preferences. Your library ke
 | **Document AI / Parse** | Extracts PDF text into structured reading content; supports progressive page loading and cached results. | **Implemented** |
 | **Token Factory — Sarvam 105B** | Context-aware word meanings, translations of saved definitions, and a book chatbot grounded in reading progress. Uses `sarvam-105b` with reasoning disabled. | **Implemented** |
 | **Bulbul — Text to Speech** | Narrates the visible page with language and speed controls using `bulbul:v4-flash`. | **Implemented** |
-| **Dictate** | Turns recorded speech into clean reader notes, using the book title and page text as context. | **Implemented for note-taking** |
+| **Dictate** | Turns recorded speech into editable notes and book reviews, using book context. | **Implemented for notes and voice reviews** |
 | **Saaras — Speech to Text** | Transcribes recorded chatbot questions with `saaras:v4`, automatic language detection, code-mixed output, and editable review before sending. | **Implemented** |
 | **Sarvam Prism** | Checks whether questions relate to books or reading before calling 105B, and distinguishes current-book questions from general literary questions. Uses recent conversation for follow-ups. | **Implemented** |
 
@@ -119,7 +126,6 @@ Chat conversations remain in memory for the open reader session. Voice recording
 
 ## Coming next
 
-- **Voice reviews and journals:** turn spoken reflections into a journal entry with takeaways, favorite moments, and a rating when explicitly provided.
 - **“What next?” recommendations:** suggest books based on what readers liked and disliked, beyond genre alone.
 
 Features marked as coming next are under development and are not yet connected end to end.
