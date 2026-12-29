@@ -1218,13 +1218,15 @@ def _valid_parse_job(user: DatabaseUser, book_id: UUID, number: int, job: dict) 
 
 
 def _storage_request(user: DatabaseUser, method: str, path: str, *, content: bytes | None = None,
-                      remove_paths: list[str] | None = None) -> requests.Response:
+                      remove_paths: list[str] | None = None, max_bytes: int | None = None) -> requests.Response:
     base = os.environ.get("SUPABASE_URL", "").rstrip("/")
     key = os.environ.get("SUPABASE_PUBLISHABLE_KEY") or os.environ.get("SUPABASE_ANON_KEY")
     if not base.startswith("https://") or not key:
         raise HTTPException(503, "Supabase Storage is not configured.")
     headers = {"apikey": key, "Authorization": f"Bearer {user.token}"}
     options = {}
+    if max_bytes is not None:
+        options['stream'] = True
     if content is not None:
         headers.update({"Content-Type": "application/pdf", "x-upsert": "false"})
         options["data"] = content
@@ -1236,13 +1238,28 @@ def _storage_request(user: DatabaseUser, method: str, path: str, *, content: byt
     except requests.RequestException:
         raise HTTPException(503, "PDF storage is temporarily unavailable.") from None
     if not response.ok:
+        response.close()
         if response.status_code == 401:
             raise HTTPException(401, "Invalid or expired access token.")
         raise HTTPException(503, "Unable to access PDF storage. Check that the private books bucket and owner access policies exist, and that storage is available.")
+    if max_bytes is not None:
+        try:
+            chunks = []
+            size = 0
+            for chunk in response.iter_content(chunk_size=65536):
+                size += len(chunk)
+                if size > max_bytes:
+                    raise HTTPException(413, 'Choose a PDF of 25 MiB or smaller.')
+                chunks.append(chunk)
+            response._content = b''.join(chunks)
+        except requests.RequestException:
+            raise HTTPException(503, 'PDF storage is temporarily unavailable.') from None
+        finally:
+            response.close()
     return response
 
 
-def upload_pdf(user: DatabaseUser, filename: str, data: bytes) -> dict:
+def _pdf_page_count(filename: str, data: bytes) -> int:
     if not data or len(data) > MAX_PDF_BYTES:
         raise HTTPException(413, "Choose a PDF of 25 MiB or smaller.")
     if not filename.lower().endswith(".pdf") or b"%PDF-" not in data[:1024]:
@@ -1256,6 +1273,11 @@ def upload_pdf(user: DatabaseUser, filename: str, data: bytes) -> dict:
             raise HTTPException(422, "This PDF has no pages.")
     except (PdfReadError, ValueError, OSError):
         raise HTTPException(422, "This PDF could not be read.") from None
+    return count
+
+
+def upload_pdf(user: DatabaseUser, filename: str, data: bytes) -> dict:
+    count = _pdf_page_count(filename, data)
     book_id = uuid4()
     storage_path = f"{user.user_id}/{book_id}/document.pdf"
     _storage_request(user, "POST", f"object/books/{storage_path}", content=data)
@@ -1272,6 +1294,72 @@ def upload_pdf(user: DatabaseUser, filename: str, data: bytes) -> dict:
         except HTTPException:
             pass
         raise
+
+
+class PdfUploadStart(DatabaseInput):
+    filename: str = Field(min_length=1, max_length=1024)
+    size_bytes: int = Field(ge=1, le=MAX_PDF_BYTES, strict=True)
+
+
+class PdfUploadTicket(PdfUploadStart):
+    book_id: UUID
+    expires_at: int = Field(ge=1, strict=True)
+    signature: str = Field(pattern=r'^[0-9a-f]{64}$')
+
+
+def _upload_signature(user: DatabaseUser, book_id: UUID, filename: str, size_bytes: int, expires_at: int) -> str:
+    key = os.environ.get('UPLOAD_SIGNING_KEY') or os.environ.get('SARVAM_API_KEY')
+    if not key:
+        raise HTTPException(503, 'PDF upload signing is not configured.')
+    payload = json.dumps(['pdf-upload-v1', user.user_id, str(book_id), filename, size_bytes, expires_at],
+                         separators=(',', ':'), ensure_ascii=True).encode()
+    return hmac.new(key.encode(), payload, hashlib.sha256).hexdigest()
+
+
+def prepare_pdf_upload(user: DatabaseUser, details: PdfUploadStart) -> dict:
+    if not details.filename.lower().endswith('.pdf'):
+        raise HTTPException(422, 'Choose a valid PDF file.')
+    base = os.environ.get('SUPABASE_URL', '').rstrip('/')
+    key = os.environ.get('SUPABASE_PUBLISHABLE_KEY') or os.environ.get('SUPABASE_ANON_KEY')
+    if not base.startswith('https://') or not key:
+        raise HTTPException(503, 'Supabase Storage is not configured.')
+    book_id = uuid4()
+    expires_at = int(datetime.now(timezone.utc).timestamp()) + 900
+    signature = _upload_signature(user, book_id, details.filename, details.size_bytes, expires_at)
+    return {'upload_url': f'{base}/storage/v1/object/books/{user.user_id}/{book_id}/document.pdf',
+            'publishable_key': key,
+            'ticket': {**details.model_dump(), 'book_id': str(book_id), 'expires_at': expires_at, 'signature': signature}}
+
+
+def complete_pdf_upload(user: DatabaseUser, details: PdfUploadTicket) -> dict:
+    expected = _upload_signature(user, details.book_id, details.filename, details.size_bytes, details.expires_at)
+    if not hmac.compare_digest(details.signature, expected) or details.expires_at < int(datetime.now(timezone.utc).timestamp()):
+        raise HTTPException(403, 'This PDF upload has expired or is invalid. Please upload the file again.')
+    storage_path = f'{user.user_id}/{details.book_id}/document.pdf'
+    filters = {'id': f'eq.{details.book_id}', 'user_id': f'eq.{user.user_id}', 'limit': 1}
+    existing = _db_request(user.token, 'books', params=filters)
+    if existing:
+        return _require_row(existing)
+    try:
+        data = _storage_request(user, 'GET', f'object/authenticated/books/{storage_path}', max_bytes=MAX_PDF_BYTES).content
+        if len(data) != details.size_bytes:
+            raise HTTPException(422, 'The uploaded file is incomplete. Please upload the PDF again.')
+        count = _pdf_page_count(details.filename, data)
+    except HTTPException as error:
+        if error.status_code not in {413, 422}:
+            raise
+        try:
+            _storage_request(user, 'DELETE', 'object/books', remove_paths=[storage_path])
+        except HTTPException:
+            pass
+        raise
+    values = {'id': str(details.book_id), 'user_id': user.user_id,
+              'title': details.filename.replace('\\', '/').split('/')[-1][:-4].strip()[:500] or 'Untitled book',
+              'pdf_storage_path': storage_path, 'total_pdf_pages': count}
+    # Retry-safe: completion must never reset a reader's already saved progress.
+    rows = _db_request(user.token, 'books', 'POST', params={'on_conflict': 'id'}, body=values,
+                       prefer='resolution=ignore-duplicates,return=representation')
+    return _require_row(rows or _db_request(user.token, 'books', params=filters))
 
 
 def _all_book_rows(user: DatabaseUser, book_id: UUID, table: str, *, completed_only: bool = False) -> list[dict]:

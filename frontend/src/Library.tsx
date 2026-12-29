@@ -12,7 +12,7 @@ import LibraryMiso from './LibraryMiso'
 import sampleBooks from './sampleBooks.json'
 import { currentReadingStreak, loadCloudReadingSessions, mergeBookActivity, mergeReadingSessions, readReadingSessions, type ReadingSession } from './readingSessions'
 import { readProfilePreferences, saveProfilePreferences, type ProfilePreferences } from './profileData'
-import { apiRequest, type CloudBook } from './apiClient'
+import { apiRequest, uploadPdfFile, type CloudBook } from './apiClient'
 import { cloudBookToBook, dayKey, loadBooks, offsetDay, updateBook, type Book } from './libraryStore'
 import './Library.css'
 
@@ -190,9 +190,7 @@ function LibraryContent({ owner, name, email, accessToken, profilePreview = fals
       if (!file.name.toLowerCase().endsWith('.pdf')) { failures.push(`${file.name} is not a PDF.`); continue }
       if (file.size > 25 * 1024 * 1024) { failures.push(`${file.name} exceeds the 25 MiB upload limit.`); continue }
       try {
-        const body = new FormData()
-        body.append('file', file)
-        const row = await apiRequest<CloudBook>('/books/upload', accessToken, { method: 'POST', body })
+        const row = await uploadPdfFile(file, accessToken)
         const book = cloudBookToBook(row, owner)
         setBooks((current) => [book, ...current])
         firstUploaded ??= book.id

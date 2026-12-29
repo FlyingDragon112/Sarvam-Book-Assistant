@@ -42,6 +42,11 @@ class PersistentSessionTests(unittest.TestCase):
             response = client.post('/api/auth/login', json={'email': 'reader@example.com', 'password': 'password'})
             self.assertIn('Secure', response.headers['set-cookie'])
 
+    def test_secure_cookie_defaults_on_vercel(self):
+        with patch.dict(os.environ, {'VERCEL': '1'}, clear=True), patch('backend.api_functions.authenticate', return_value=self.result()):
+            response = TestClient(app).post('/api/auth/login', json={'email': 'reader@example.com', 'password': 'password'})
+        self.assertIn('Secure', response.headers['set-cookie'])
+
     def test_missing_or_invalid_session_is_cleared_but_outage_is_not(self):
         client = TestClient(app)
         self.assertEqual(client.post('/api/auth/refresh').status_code, 401)

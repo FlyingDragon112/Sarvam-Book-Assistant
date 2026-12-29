@@ -1,5 +1,7 @@
 # Pageling — Reading Book Companion
 
+Deploy the frontend and backend together under one URL: [Vercel deployment guide](VERCEL.md).
+
 ### Read at your pace. Listen in your language. Keep what matters.
 
 Pageling turns a PDF into a comfortable, interactive reading experience. Read with adjustable text, listen to the current page, understand unfamiliar words in context, speak your thoughts into notes, and ask your book questions by typing or speaking—all within the reader.

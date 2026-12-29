@@ -28,7 +28,7 @@ REFRESH_COOKIE = "pageling_refresh"
 
 def set_session_cookie(response: Response, result: api_functions.AuthResponse) -> None:
     if result.session:
-        secure = os.environ.get("COOKIE_SECURE", "true" if os.environ.get("RENDER") else "false").lower() == "true"
+        secure = os.environ.get("COOKIE_SECURE", "true" if os.environ.get("RENDER") or os.environ.get("VERCEL") else "false").lower() == "true"
         response.set_cookie(REFRESH_COOKIE, result.session.refresh_token, max_age=30 * 24 * 60 * 60,
                             httponly=True, secure=secure, samesite="lax", path="/api/auth")
 
@@ -140,6 +140,18 @@ def upload_pdf(file: UploadFile = File(...), user: api_functions.DatabaseUser = 
         return api_functions.upload_pdf(user, file.filename or "document.pdf", data)
     finally:
         file.file.close()
+
+
+@api.post('/books/uploads/prepare', tags=['Books'])
+def prepare_pdf_upload(details: api_functions.PdfUploadStart,
+                       user: api_functions.DatabaseUser = Depends(current_database_user)):
+    return api_functions.prepare_pdf_upload(user, details)
+
+
+@api.post('/books/uploads/complete', tags=['Books'])
+def complete_pdf_upload(details: api_functions.PdfUploadTicket,
+                        user: api_functions.DatabaseUser = Depends(current_database_user)):
+    return api_functions.complete_pdf_upload(user, details)
 
 
 @api.get("/books/{book_id}/reader", tags=["Reader"])

@@ -124,6 +124,42 @@ export type CloudBook = {
   last_source_page: number; last_text_anchor: ReadPosition | null; status: 'reading' | 'finished'; text_size?: number
   last_read_at: string | null; created_at: string
 }
+
+type PdfUploadPlan = {
+  upload_url: string
+  publishable_key: string
+  ticket: { book_id: string; filename: string; size_bytes: number; expires_at: number; signature: string }
+}
+
+export async function uploadPdfFile(file: File, token: string): Promise<CloudBook> {
+  // Leave headroom for multipart fields below Vercel's default 4.5 MB limit.
+  if (file.size <= 4 * 1024 * 1024) {
+    const body = new FormData()
+    body.append('file', file)
+    return apiRequest<CloudBook>('/books/upload', token, { method: 'POST', body })
+  }
+  const plan = await apiRequest<PdfUploadPlan>('/books/uploads/prepare', token, {
+    method: 'POST', body: JSON.stringify({ filename: file.name, size_bytes: file.size }),
+  })
+  async function send() {
+    const currentToken = userTokens.has(token) && authSession ? authSession.session.access_token : token
+    return fetch(plan.upload_url, { method: 'POST', headers: {
+      apikey: plan.publishable_key, Authorization: `Bearer ${currentToken}`,
+      'Content-Type': 'application/pdf', 'x-upsert': 'false',
+    }, body: file })
+  }
+  let response: Response
+  try {
+    response = await send()
+    if (response.status === 401 && userTokens.has(token)) { await refreshAuthSession(); response = await send() }
+  } catch {
+    throw new Error('Could not upload the PDF to storage. Check your connection and retry.')
+  }
+  if (!response.ok) throw new Error(response.status === 413
+    ? 'This PDF exceeds the storage upload limit. Choose a PDF of 25 MiB or smaller.'
+    : 'Could not upload the PDF to storage. Check your connection and storage permissions, then retry.')
+  return apiRequest<CloudBook>('/books/uploads/complete', token, { method: 'POST', body: JSON.stringify(plan.ticket) })
+}
 export type ParsedPage = {
   page_num_pdf: number; status: string
   page_content: { blocks: { block_id: string; text: string; layout_tag?: string; reading_order?: number }[] } | null
